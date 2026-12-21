@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
@@ -64,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.catalog.CatalogSnapshot
+import com.example.data.catalog.OfficialCatalog
 import com.example.data.inventory.InventoryResult
 import com.example.data.inventory.StoreInventoryStatus
 import com.example.data.inventory.StoreStockSummary
@@ -75,6 +76,7 @@ import com.example.ui.NearbyUiState
 import com.example.ui.StoreDetailState
 import com.example.ui.components.ChannelBadge
 import com.example.ui.components.DataSourceFooterCard
+import com.example.ui.components.ProductThumbnail
 import com.example.ui.components.formatTaipeiQueryTime
 import com.example.ui.components.openChannelAppOrWebsite
 
@@ -82,6 +84,7 @@ import com.example.ui.components.openChannelAppOrWebsite
 @Composable
 fun NearbyScreen(
     uiState: NearbyUiState,
+    catalogSnapshot: CatalogSnapshot,
     experimentalInventoryEnabled: Boolean,
     onQueryChanged: (String) -> Unit,
     onSearchAddress: () -> Unit,
@@ -473,6 +476,7 @@ fun NearbyScreen(
 
         item(key = "nearby_footer") {
             DataSourceFooterCard(
+                dataSourceText = catalogSnapshot.dataSourceText,
                 extraNote = "地圖與門市節點資料由 OpenStreetMap 社群貢獻者提供（© OpenStreetMap contributors）。",
             )
             Spacer(Modifier.height(8.dp))
@@ -489,6 +493,7 @@ fun NearbyScreen(
         ) {
             StoreDetailSheetContent(
                 detail = detail,
+                catalogSnapshot = catalogSnapshot,
                 experimentalInventoryEnabled = experimentalInventoryEnabled,
                 onRefreshInventory = onRefreshSelectedStoreInventory,
                 onOpenChannelAppOrWebsite = { openChannelAppOrWebsite(context, detail.store.channel) },
@@ -682,6 +687,7 @@ private fun NearbyStoreCard(
 @Composable
 private fun StoreDetailSheetContent(
     detail: StoreDetailState,
+    catalogSnapshot: CatalogSnapshot,
     experimentalInventoryEnabled: Boolean,
     onRefreshInventory: () -> Unit,
     onOpenChannelAppOrWebsite: () -> Unit,
@@ -886,6 +892,11 @@ private fun StoreDetailSheetContent(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+                text = OfficialCatalog.IMAGE_ATTRIBUTION_TEXT,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         items(detail.officialProducts, key = { it.id }) { product ->
@@ -900,11 +911,11 @@ private fun StoreDetailSheetContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.LocalDrink,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                    ProductThumbnail(
+                        imageUrl = product.imageUrl,
+                        contentDescription = product.fullTitle,
+                        size = 48.dp,
+                        cornerRadius = 10.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -948,7 +959,10 @@ private fun StoreDetailSheetContent(
         }
 
         item {
-            DataSourceFooterCard()
+            DataSourceFooterCard(
+                dataSourceText = catalogSnapshot.dataSourceText,
+                extraNote = "${OfficialCatalog.IMAGE_ATTRIBUTION_TEXT}；實際供應與包裝以門市現場為準。",
+            )
         }
     }
 }

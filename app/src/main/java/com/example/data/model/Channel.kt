@@ -101,6 +101,7 @@ data class OfficialProduct(
     val volume: String,
     val type: ProductType,
     val exchangeCountPerQuota: Int = 1,
+    val imageUrl: String? = null,
 ) {
     val fullTitle: String
         get() = if (exchangeCountPerQuota > 1) {

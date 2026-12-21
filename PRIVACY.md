@@ -25,6 +25,7 @@
   - 若您輸入地址或地標，App 會將該筆**查詢文字**傳送至 **OpenStreetMap Nominatim**（備援 **Komoot Photon**）以轉換為座標。
   - 取得座標後（無論來自您輸入的地址或當次裝置定位），App 會優先將該組**查詢座標**傳送至 **OpenStreetMap Overpass API**（`overpass-api.de`、`overpass.private.coffee`）查詢周邊便利商店與超市節點；若 Overpass 節點忙碌或逾時，將改以 **Komoot Photon**（`photon.komoot.io`）或 **Nominatim** 邊界搜尋作為公開免金鑰備援。
 - 上述查詢僅為取得附近門市資料之必要傳送，不附帶孩子名單、兌換紀錄或任何帳號識別資訊。相關服務之隱私條款請參考 OpenStreetMap Foundation 與 Komoot Photon 之隱私政策。
+- 此外，App 於啟動（距上次成功同步超過 24 小時）或您手動點選商品頁「更新資料」時，會向臺北市鮮奶週報官方網站（`https://milk.tp.edu.tw`）發送唯讀請求以更新公開通路商品清冊並載入官方商品縮圖（本機快取保存），此過程不傳送任何個人資料或帳號識別資訊。
 
 ## 5. 本地通知權限
 

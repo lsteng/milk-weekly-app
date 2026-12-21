@@ -59,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.catalog.CatalogSnapshot
 import com.example.data.local.BonusWeekConfig
 import com.example.data.local.ChildEntity
 import com.example.data.local.RedemptionEntity
@@ -75,6 +76,7 @@ import com.example.util.TaipeiDateUtil
 @Composable
 fun WeeklyScreen(
     uiState: WeeklyUiState,
+    catalogSnapshot: CatalogSnapshot,
     onAddChild: (name: String, note: String) -> Unit,
     onUpdateChild: (child: ChildEntity, name: String, note: String) -> Unit,
     onDeleteChild: (child: ChildEntity) -> Unit,
@@ -170,6 +172,7 @@ fun WeeklyScreen(
         // 5. 官方資料來源標示
         item(key = "weekly_footer") {
             DataSourceFooterCard(
+                dataSourceText = catalogSnapshot.dataSourceText,
                 extraNote = "每週一 00:00 至週日 23:59 憑數位卡證於七大通路全台門市兌換；所有紀錄僅儲存於本機裝置。",
             )
             Spacer(Modifier.height(8.dp))
@@ -227,6 +230,7 @@ fun WeeklyScreen(
         RecordRedemptionDialog(
             child = child,
             weekWindow = uiState.weekWindow,
+            catalogSnapshot = catalogSnapshot,
             onDismiss = { recordingForChild = null },
             onConfirm = { channel, product, dateIso ->
                 onRecordRedemption(child, channel, product, dateIso)

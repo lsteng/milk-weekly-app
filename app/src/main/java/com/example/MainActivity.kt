@@ -109,6 +109,7 @@ fun MilkWeeklyApp(
     val redemptions by viewModel.allRedemptions.collectAsStateWithLifecycle()
     val children by viewModel.children.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val catalogSnapshot by viewModel.catalogSnapshot.collectAsStateWithLifecycle()
 
     // 每次回到前景時更新臺北本週日期區間
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -209,6 +210,7 @@ fun MilkWeeklyApp(
                     when (currentTab) {
                         MainTab.WEEKLY -> WeeklyScreen(
                             uiState = weeklyState,
+                            catalogSnapshot = catalogSnapshot,
                             onAddChild = viewModel::addChild,
                             onUpdateChild = viewModel::updateChild,
                             onDeleteChild = viewModel::deleteChild,
@@ -219,6 +221,7 @@ fun MilkWeeklyApp(
 
                         MainTab.NEARBY -> NearbyScreen(
                             uiState = nearbyState,
+                            catalogSnapshot = catalogSnapshot,
                             experimentalInventoryEnabled = preferences.experimentalInventoryEnabled,
                             onQueryChanged = viewModel::onNearbyQueryChanged,
                             onSearchAddress = { viewModel.searchNearbyByAddress() },
@@ -233,8 +236,10 @@ fun MilkWeeklyApp(
 
                         MainTab.PRODUCTS -> ProductsScreen(
                             uiState = productsState,
+                            catalogSnapshot = catalogSnapshot,
                             onChannelSelected = viewModel::onProductChannelSelected,
                             onSearchChanged = viewModel::onProductSearchChanged,
+                            onRefreshCatalog = viewModel::refreshOfficialCatalog,
                             modifier = contentModifier,
                         )
 
@@ -247,6 +252,7 @@ fun MilkWeeklyApp(
                         MainTab.SETTINGS -> SettingsScreen(
                             preferences = preferences,
                             children = children,
+                            catalogSnapshot = catalogSnapshot,
                             onUpdateReminder = viewModel::updateReminder,
                             onUpdateBonusWeek = viewModel::updateBonusWeek,
                             onUpdateExperimentalInventoryEnabled = viewModel::updateExperimentalInventoryEnabled,

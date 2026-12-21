@@ -70,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.catalog.CatalogSnapshot
 import com.example.data.catalog.OfficialCatalog
 import com.example.data.local.AppPreferences
 import com.example.data.local.BonusWeekConfig
@@ -86,6 +87,7 @@ import com.example.util.TaipeiDateUtil
 fun SettingsScreen(
     preferences: AppPreferences,
     children: List<ChildEntity>,
+    catalogSnapshot: CatalogSnapshot,
     onUpdateReminder: (ReminderConfig) -> Unit,
     onUpdateBonusWeek: (BonusWeekConfig) -> Unit,
     onUpdateExperimentalInventoryEnabled: (Boolean) -> Unit,
@@ -546,7 +548,10 @@ fun SettingsScreen(
                     }
                 }
 
-                DataSourceFooterCard()
+                DataSourceFooterCard(
+                    dataSourceText = catalogSnapshot.dataSourceText,
+                    extraNote = "${OfficialCatalog.IMAGE_ATTRIBUTION_TEXT}。",
+                )
             }
         }
 
@@ -605,7 +610,8 @@ fun SettingsScreen(
                     text = "• 不需登入帳號，不收集個人身分資料，不含廣告或追蹤 SDK。\n" +
                         "• 孩子名單、本週兌換狀態、歷史紀錄與提醒設定全數儲存在本機裝置，不會上傳至任何開發者伺服器。\n" +
                         "• 定位權限僅於您主動點選「目前定位」時在裝置端讀取，不會在背景追蹤或留存於伺服器。\n" +
-                        "• 使用「附近門市」功能時，僅會將您查詢的地點文字或當次查詢座標傳送至第三方 OpenStreetMap 公開服務（Overpass / Photon / Nominatim）以取得附近門市資訊。",
+                        "• 使用「附近門市」功能時，僅會將您查詢的地點文字或當次查詢座標傳送至第三方 OpenStreetMap 公開服務（Overpass / Photon / Nominatim）以取得附近門市資訊。\n" +
+                        "• App 啟動超過 24 小時或您手動點選「更新資料」時，會向臺北市鮮奶週報官方網站（milk.tp.edu.tw）唯讀抓取最新公開通路商品清單與官方商品圖，不傳送任何個人資料。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -37,6 +37,25 @@ class OfficialCatalogTest {
     }
 
     @Test
+    fun verifyAllBuiltInProductsHaveOfficialImageUrls() {
+        val products = OfficialCatalog.allUniqueProducts
+        assertEquals(36, products.size)
+        products.forEach { product ->
+            val url = product.imageUrl
+            assertTrue(
+                "品項 ${product.fullTitle} 缺少官方圖片網址",
+                !url.isNullOrBlank() && url.startsWith("https://milk.tp.edu.tw/storage/products/"),
+            )
+            assertTrue(
+                "品項 ${product.fullTitle} 圖片格式應為 png/jpg/webp",
+                url!!.endsWith(".png") || url.endsWith(".jpg") || url.endsWith(".webp"),
+            )
+        }
+        // 每個不同品項對應的官方圖片連結皆已精確核對，沒有誤填空白或重複覆寫所有品項
+        assertEquals(36, products.mapNotNull { it.imageUrl }.distinct().size)
+    }
+
+    @Test
     fun verifyChannelMatcherRecognizesSevenChannelsOnly() {
         assertEquals(Channel.SEVEN_ELEVEN, ChannelMatcher.match(mapOf("name" to "7-ELEVEN 市府門市")))
         assertEquals(Channel.OK_MART, ChannelMatcher.match(mapOf("brand" to "OK超商")))

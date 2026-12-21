@@ -42,15 +42,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import com.example.data.catalog.CatalogSnapshot
 import com.example.data.catalog.OfficialCatalog
+import com.example.data.catalog.OfficialCatalogParser
 import com.example.data.local.ChildEntity
 import com.example.data.model.Channel
 import com.example.data.model.OfficialProduct
@@ -142,9 +151,73 @@ fun ChannelBadge(
     }
 }
 
+/**
+ * 官方商品縮圖／詳情圖元件：
+ * - 固定尺寸與純白背景襯底，避免透明背景商品圖看不清或載入時版面跳動
+ * - 使用 Coil 非同步載入＋記憶體／磁碟快取
+ * - 載入中、載入失敗或無官方圖 URL 時顯示預設奶瓶圖示占位
+ */
+@Composable
+fun ProductThumbnail(
+    imageUrl: String?,
+    contentDescription: String,
+    size: Dp,
+    cornerRadius: Dp = 14.dp,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(cornerRadius),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.size(size),
+    ) {
+        if (imageUrl.isNullOrBlank()) {
+            ProductPlaceholderIcon(size = size)
+        } else {
+            val request = remember(imageUrl, context) {
+                ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
+            SubcomposeAsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+                loading = { ProductPlaceholderIcon(size = size) },
+                error = { ProductPlaceholderIcon(size = size) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProductPlaceholderIcon(size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Default.LocalDrink,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size((size * 0.42f).coerceIn(18.dp, 56.dp)),
+        )
+    }
+}
+
 @Composable
 fun DataSourceFooterCard(
     modifier: Modifier = Modifier,
+    dataSourceText: String = OfficialCatalog.DATA_SOURCE_TEXT,
     extraNote: String? = null,
 ) {
     Surface(
@@ -166,7 +239,7 @@ fun DataSourceFooterCard(
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = OfficialCatalog.DATA_SOURCE_TEXT,
+                    text = dataSourceText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -246,14 +319,15 @@ fun ChildEditorDialog(
 fun RecordRedemptionDialog(
     child: ChildEntity,
     weekWindow: WeekWindow,
+    catalogSnapshot: CatalogSnapshot = OfficialCatalogParser.builtInSnapshot(),
     onDismiss: () -> Unit,
     onConfirm: (channel: Channel, product: OfficialProduct, redeemedDateIso: String) -> Unit,
 ) {
     var selectedChannel by remember { mutableStateOf(Channel.SEVEN_ELEVEN) }
-    val channelProducts = remember(selectedChannel) {
-        OfficialCatalog.getProductsForChannel(selectedChannel)
+    val channelProducts = remember(selectedChannel, catalogSnapshot) {
+        catalogSnapshot.getProductsForChannel(selectedChannel)
     }
-    var selectedProduct by remember(selectedChannel) {
+    var selectedProduct by remember(selectedChannel, catalogSnapshot) {
         mutableStateOf(channelProducts.firstOrNull())
     }
 
@@ -351,15 +425,15 @@ fun RecordRedemptionDialog(
                                         else Color.Transparent,
                                     )
                                     .clickable { selectedProduct = product }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LocalDrink,
-                                    contentDescription = null,
-                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                ProductThumbnail(
+                                    imageUrl = product.imageUrl,
+                                    contentDescription = product.fullTitle,
+                                    size = 40.dp,
+                                    cornerRadius = 8.dp,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -367,6 +441,14 @@ fun RecordRedemptionDialog(
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                         color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }

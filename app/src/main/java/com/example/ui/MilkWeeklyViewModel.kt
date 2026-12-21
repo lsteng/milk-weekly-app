@@ -3,7 +3,9 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.catalog.OfficialCatalog
+import com.example.data.catalog.CatalogSnapshot
+import com.example.data.catalog.CatalogSyncOutcome
+import com.example.data.catalog.OfficialCatalogSyncRepository
 import com.example.data.inventory.InventoryResult
 import com.example.data.inventory.InventoryService
 import com.example.data.inventory.StoreInventoryStatus
@@ -92,6 +94,8 @@ data class NearbyUiState(
 data class ProductsUiState(
     val selectedChannel: Channel? = null,
     val searchQuery: String = "",
+    val isSyncingCatalog: Boolean = false,
+    val syncStatusMessage: String? = null,
 )
 
 class MilkWeeklyViewModel(application: Application) : AndroidViewModel(application) {
@@ -99,8 +103,12 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
     private val db = MilkWeeklyDatabase.getInstance(appContext)
     private val repository = MilkWeeklyRepository(db.childDao(), db.redemptionDao())
     private val preferencesRepository = AppPreferencesRepository(appContext)
+    private val catalogSyncRepository = OfficialCatalogSyncRepository(appContext)
     private val osmRepository = OsmStoreRepository()
     private val inventoryService = InventoryService()
+
+    private val _catalogSnapshot = MutableStateFlow(catalogSyncRepository.loadCachedOrBuiltIn())
+    val catalogSnapshot: StateFlow<CatalogSnapshot> = _catalogSnapshot.asStateFlow()
 
     private val currentWeekWindow = MutableStateFlow(TaipeiDateUtil.currentWeekWindow())
 
@@ -170,10 +178,65 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
             val prefs = preferencesRepository.getPreferencesOnce()
             ReminderScheduler.syncSchedule(appContext, prefs.reminder)
         }
+        viewModelScope.launch {
+            val current = _catalogSnapshot.value
+            if (catalogSyncRepository.shouldAutoSync(current)) {
+                performCatalogSync(userInitiated = false)
+            }
+        }
     }
 
     fun refreshCurrentWeek() {
         currentWeekWindow.value = TaipeiDateUtil.currentWeekWindow()
+    }
+
+    fun refreshOfficialCatalog() {
+        if (_productsUiState.value.isSyncingCatalog) return
+        viewModelScope.launch {
+            performCatalogSync(userInitiated = true)
+        }
+    }
+
+    private suspend fun performCatalogSync(userInitiated: Boolean) {
+        _productsUiState.update {
+            it.copy(
+                isSyncingCatalog = true,
+                syncStatusMessage = if (userInitiated) "正在向官方網站同步最新通路與商品…" else it.syncStatusMessage,
+            )
+        }
+        when (val outcome = catalogSyncRepository.syncFromOfficialSite(_catalogSnapshot.value)) {
+            is CatalogSyncOutcome.Updated -> {
+                _catalogSnapshot.value = outcome.snapshot
+                // 若使用者正開著門市詳情，一併更新該通路之官方品項與圖片
+                _nearbyUiState.update { state ->
+                    val detail = state.selectedStoreDetail ?: return@update state
+                    state.copy(
+                        selectedStoreDetail = detail.copy(
+                            officialProducts = outcome.snapshot.getProductsForChannel(detail.store.channel),
+                        ),
+                    )
+                }
+                _productsUiState.update {
+                    it.copy(
+                        isSyncingCatalog = false,
+                        syncStatusMessage = if (userInitiated) {
+                            "已同步官方最新資料（${outcome.snapshot.channelCount} 通路・${outcome.snapshot.uniqueProductCount} 品項）"
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+
+            is CatalogSyncOutcome.FallbackRetained -> {
+                _productsUiState.update {
+                    it.copy(
+                        isSyncingCatalog = false,
+                        syncStatusMessage = if (userInitiated) outcome.userMessage else null,
+                    )
+                }
+            }
+        }
     }
 
     // --- 孩子管理 ---
@@ -374,7 +437,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
      * 只在使用者點擊開啟門市詳情時查詢該門市庫存（10 分鐘快取未過期時直接沿用快取不重發請求）。
      */
     fun openStoreDetail(store: NearbyStore) {
-        val products = OfficialCatalog.getProductsForChannel(store.channel)
+        val products = _catalogSnapshot.value.getProductsForChannel(store.channel)
         val cachedOrCurrent = _nearbyUiState.value.storeInventoryMap[store.id]
             ?: inventoryService.getCachedStatus(store)
 
