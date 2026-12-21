@@ -1,11 +1,65 @@
-<div align="center">
+# 鮮奶週報（milk-weekly-app）
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+一款專為臺北市「鮮奶週報－生生喝鮮奶」計畫打造的 Android 民間開源輔助工具，使用 Kotlin、Jetpack Compose 與 Material 3 開發。全程免登入、不需 API Key、不上傳個人資料，所有孩子與兌換紀錄皆儲存於本機裝置。
 
-  <h1>Built with AI Studio</h2>
+## 非官方聲明
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+> **本 App 為民間開源工具，非臺北市政府官方 App，兌換規則以官方公告為準。**
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## 主要功能
 
-</div>
+- **本週首頁**：
+  - 支援多位孩子管理（新增、編輯、刪除），追蹤每位孩子本週已換／未換狀態。
+  - 以臺北時區自動計算每週一 00:00 至週日 23:59 的兌換區間與本週剩餘天數。
+  - 標記兌換時，從所選合作通路對應的官方品項清單中選擇，並可記錄兌換日期或隨時取消。
+  - 支援自訂「加碼週」活動名稱、起訖日期與每週可兌換瓶數；活動期間內首頁會顯示加碼提示，每位孩子可記錄至設定瓶數。
+- **附近門市**：
+  - 支援使用裝置定位（僅在裝置端取得單次前台座標）或手動輸入地址／地標搜尋附近門市。
+  - 依距離排序顯示七大合作通路門市（7-ELEVEN、OK、全家、全聯福利中心、美廉社Simple Mart、樂家康超市、萊爾富）。
+  - 點選門市即可查看該通路官方可兌換商品清單、庫存查詢入口與缺貨處理說明。
+- **官方商品清單**：
+  - 支援依七大通路篩選與品名關鍵字搜尋。
+  - 清楚標示品名、容量、通路，以及美廉社正康豆奶／正康加鈣豆奶「可兌換 2 瓶」資訊。
+- **兌換歷史紀錄**：
+  - 依週次分組保存所有本機兌換紀錄，顯示週次、孩子、通路、品項與日期，並支援刪除單筆紀錄。
+- **本地提醒通知**：
+  - 透過 Android 內建 `AlarmManager` 於週五、週六、週日指定時間檢查本機紀錄，僅於尚有孩子未完成本週兌換時發送本地提醒。
+  - 可於「設定」自由開關及調整提醒時間，並處理 Android 13+ 通知權限。
+
+## 資料來源
+
+- 資料來源：臺北市鮮奶週報官方網站 `page3.html`，資料更新日期：`2026-12-21`。
+- 官方網站：<https://milk.tp.edu.tw/>
+- 官方可兌換品項清單：<https://milk.tp.edu.tw/page3.html>
+- 內建清單嚴格依據 `2026-12-21` 官方公告核對，共涵蓋 **7 大通路、89 筆通路－商品對應、36 種品項**，無任何自行增減或編造內容：
+  - 7-ELEVEN：9 項
+  - OK：10 項
+  - 全家：13 項
+  - 全聯福利中心：19 項
+  - 美廉社Simple Mart：10 項（含正康豆奶 170ml、正康加鈣豆奶 170ml 可兌換 2 瓶）
+  - 樂家康超市：14 項
+  - 萊爾富：14 項
+
+## 庫存限制說明
+
+- 目前七大合作通路均未提供開放給民間開源 App 使用的官方授權即時庫存 API。
+- 本專案架構內建 `InventoryProvider` 介面與預設 `NoVerifiedInventoryProvider` 實作，固定回傳 `InventoryResult.Unknown`，並於門市頁面明確標示「**庫存請至通路 App 查詢**」，絕不顯示任何推估或編造的庫存數量。
+- 針對支援庫存查詢之通路（7-ELEVEN OPENPOINT、全家、萊爾富 Hi-Life VIP），提供開啟公開官方網站的快捷按鈕。
+- 缺貨處理參考：
+  - OK、萊爾富：可於門市現場登記。
+  - 全聯福利中心、美廉社Simple Mart：建議改換其他可兌換品項或改至其他門市。
+  - 其他通路：請以臺北市鮮奶週報官方或門市現場公告為準。
+
+## OpenStreetMap（Nominatim / Overpass API）說明
+
+- 「附近門市」功能完全不需商業地圖 API Key：
+  - **Nominatim**：用於將使用者手動輸入的地址或地標轉換為經緯度座標。
+  - **Overpass API**：用於查詢指定座標周邊半徑 1.5 公里內標記為 `shop=convenience` 或 `shop=supermarket` 的 OpenStreetMap 節點與建物，再於裝置端比對名稱與品牌標籤辨識七大合作通路。
+- 所有對 OSM 服務的請求皆依規範帶入識別用 `User-Agent` 標頭。
+- 門市地址僅由 OpenStreetMap 真實 `addr:*` 標籤組合；若 OSM 資料中未填寫地址，App 會誠實顯示「地址未提供」與經緯度座標，絕不編造地址。
+- 地圖資料版權歸屬 © OpenStreetMap contributors（ODbL）。
+
+## 開源授權
+
+本專案以 MIT License 釋出，詳見 [LICENSE](LICENSE)。隱私權說明請見 [PRIVACY.md](PRIVACY.md)。
+GitHub：<https://github.com/lsteng/milk-weekly-app>

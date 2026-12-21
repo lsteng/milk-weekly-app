@@ -1,0 +1,6 @@
+{
+  "name": "鮮奶週報",
+  "description": "臺北市鮮奶週報（生生喝鮮奶）民間開源輔助工具，管理多位孩子本週兌換紀錄、查詢附近七大通路門市與官方可兌換品項。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">鮮奶週報</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_weekly">本週</string>
+    <string name="nav_nearby">附近門市</string>
+    <string name="nav_products">商品</string>
+    <string name="nav_history">紀錄</string>
+    <string name="nav_settings">設定</string>
+
+    <!-- Official Source & Disclaimers -->
+    <string name="official_data_source">資料來源：臺北市鮮奶週報官方網站 page3.html，資料更新日期：2026-12-21</string>
+    <string name="unofficial_disclaimer">本 App 為民間開源工具，非臺北市政府官方 App，兌換規則以官方公告為準</string>
+    <string name="inventory_check_notice">庫存請至通路 App 查詢</string>
+
+    <!-- Common Actions -->
+    <string name="action_add">新增</string>
+    <string name="action_edit">編輯</string>
+    <string name="action_delete">刪除</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">確認</string>
+    <string name="action_save">儲存</string>
+    <string name="action_retry">重試</string>
+    <string name="action_close">關閉</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_hero_banner">鮮奶週報晨間鮮乳與豆漿插畫</string>
+    <string name="cd_add_child">新增孩子</string>
+    <string name="cd_edit_child">編輯孩子資料</string>
+    <string name="cd_delete_child">刪除孩子</string>
+    <string name="cd_delete_record">刪除此筆兌換紀錄</string>
+    <string name="cd_clear_search">清除搜尋文字</string>
+    <string name="cd_open_external">開啟外部網頁</string>
+    <string name="cd_use_gps">使用目前定位搜尋附近門市</string>
+</resources>

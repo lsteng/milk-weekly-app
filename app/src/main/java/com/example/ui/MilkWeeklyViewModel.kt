@@ -1,0 +1,388 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.catalog.OfficialCatalog
+import com.example.data.inventory.InventoryProvider
+import com.example.data.inventory.InventoryResult
+import com.example.data.inventory.NoVerifiedInventoryProvider
+import com.example.data.local.AppPreferences
+import com.example.data.local.AppPreferencesRepository
+import com.example.data.local.BonusWeekConfig
+import com.example.data.local.ChildEntity
+import com.example.data.local.MilkWeeklyDatabase
+import com.example.data.local.RedemptionEntity
+import com.example.data.local.ReminderConfig
+import com.example.data.model.Channel
+import com.example.data.model.NearbyStore
+import com.example.data.model.OfficialProduct
+import com.example.data.nearby.DeviceLocationHelper
+import com.example.data.nearby.OsmStoreRepository
+import com.example.data.repository.MilkWeeklyRepository
+import com.example.reminder.ReminderScheduler
+import com.example.util.TaipeiDateUtil
+import com.example.util.WeekWindow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class MainTab(val route: String, val label: String) {
+    WEEKLY("weekly", "本週"),
+    NEARBY("nearby", "附近門市"),
+    PRODUCTS("products", "商品"),
+    HISTORY("history", "紀錄"),
+    SETTINGS("settings", "設定"),
+}
+
+data class ChildWeeklyStatus(
+    val child: ChildEntity,
+    val redemptions: List<RedemptionEntity>,
+    val quota: Int,
+) {
+    val redeemedCount: Int get() = redemptions.size
+    val isCompleted: Boolean get() = redeemedCount >= quota
+    val remainingQuota: Int get() = (quota - redeemedCount).coerceAtLeast(0)
+}
+
+data class WeeklyUiState(
+    val weekWindow: WeekWindow = TaipeiDateUtil.currentWeekWindow(),
+    val childStatuses: List<ChildWeeklyStatus> = emptyList(),
+    val weeklyQuota: Int = 1,
+    val activeBonusWeek: BonusWeekConfig? = null,
+) {
+    val completedChildrenCount: Int get() = childStatuses.count { it.isCompleted }
+    val totalChildrenCount: Int get() = childStatuses.size
+}
+
+sealed interface NearbySearchState {
+    data object Idle : NearbySearchState
+    data class Loading(val statusMessage: String) : NearbySearchState
+    data class Success(
+        val locationLabel: String,
+        val latitude: Double,
+        val longitude: Double,
+        val stores: List<NearbyStore>,
+    ) : NearbySearchState
+
+    data class Error(val message: String) : NearbySearchState
+}
+
+data class StoreDetailState(
+    val store: NearbyStore,
+    val officialProducts: List<OfficialProduct>,
+    val inventoryResult: InventoryResult,
+)
+
+data class NearbyUiState(
+    val queryInput: String = "",
+    val selectedChannelFilter: Channel? = null,
+    val searchState: NearbySearchState = NearbySearchState.Idle,
+    val selectedStoreDetail: StoreDetailState? = null,
+    val lastSearchWasGps: Boolean = false,
+)
+
+data class ProductsUiState(
+    val selectedChannel: Channel? = null,
+    val searchQuery: String = "",
+)
+
+class MilkWeeklyViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val db = MilkWeeklyDatabase.getInstance(appContext)
+    private val repository = MilkWeeklyRepository(db.childDao(), db.redemptionDao())
+    private val preferencesRepository = AppPreferencesRepository(appContext)
+    private val osmRepository = OsmStoreRepository()
+    private val inventoryProvider: InventoryProvider = NoVerifiedInventoryProvider()
+
+    private val currentWeekWindow = MutableStateFlow(TaipeiDateUtil.currentWeekWindow())
+
+    val preferences: StateFlow<AppPreferences> = preferencesRepository.preferencesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AppPreferences(),
+        )
+
+    val children: StateFlow<List<ChildEntity>> = repository.children
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val allRedemptions: StateFlow<List<RedemptionEntity>> = repository.allRedemptions
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    val weeklyUiState: StateFlow<WeeklyUiState> = combine(
+        currentWeekWindow,
+        repository.children,
+        repository.allRedemptions,
+        preferencesRepository.preferencesFlow,
+    ) { week, childList, redemptions, prefs ->
+        val bonusActive = prefs.bonusWeek.enabled &&
+            TaipeiDateUtil.isBonusActiveForWeek(
+                weekWindow = week,
+                startIso = prefs.bonusWeek.startDateIso,
+                endIso = prefs.bonusWeek.endDateIso,
+            )
+        val quota = if (bonusActive) prefs.bonusWeek.bottlesPerWeek else 1
+        val weekRedemptions = redemptions.filter { it.weekStartDate == week.weekStartIso }
+
+        val statuses = childList.map { child ->
+            ChildWeeklyStatus(
+                child = child,
+                redemptions = weekRedemptions.filter { it.childId == child.id },
+                quota = quota,
+            )
+        }
+        WeeklyUiState(
+            weekWindow = week,
+            childStatuses = statuses,
+            weeklyQuota = quota,
+            activeBonusWeek = if (bonusActive) prefs.bonusWeek else null,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = WeeklyUiState(),
+    )
+
+    private val _nearbyUiState = MutableStateFlow(NearbyUiState())
+    val nearbyUiState: StateFlow<NearbyUiState> = _nearbyUiState.asStateFlow()
+
+    private val _productsUiState = MutableStateFlow(ProductsUiState())
+    val productsUiState: StateFlow<ProductsUiState> = _productsUiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val prefs = preferencesRepository.getPreferencesOnce()
+            ReminderScheduler.syncSchedule(appContext, prefs.reminder)
+        }
+    }
+
+    fun refreshCurrentWeek() {
+        currentWeekWindow.value = TaipeiDateUtil.currentWeekWindow()
+    }
+
+    // --- 孩子管理 ---
+    fun addChild(name: String, note: String) {
+        viewModelScope.launch {
+            repository.addChild(name, note)
+        }
+    }
+
+    fun updateChild(child: ChildEntity, newName: String, newNote: String) {
+        viewModelScope.launch {
+            repository.updateChild(child, newName, newNote)
+        }
+    }
+
+    fun deleteChild(child: ChildEntity) {
+        viewModelScope.launch {
+            repository.deleteChild(child)
+        }
+    }
+
+    // --- 兌換紀錄 ---
+    fun recordRedemption(
+        child: ChildEntity,
+        channel: Channel,
+        product: OfficialProduct,
+        redeemedDateIso: String,
+    ) {
+        val week = currentWeekWindow.value
+        viewModelScope.launch {
+            repository.addRedemption(
+                child = child,
+                weekStartDate = week.weekStartIso,
+                redeemedDate = redeemedDateIso,
+                channelId = channel.id,
+                productId = product.id,
+                productNameSnapshot = product.fullTitle,
+            )
+        }
+    }
+
+    fun deleteRedemption(redemptionId: Long) {
+        viewModelScope.launch {
+            repository.deleteRedemption(redemptionId)
+        }
+    }
+
+    // --- 附近門市查詢 (Nominatim + Overpass) ---
+    fun onNearbyQueryChanged(input: String) {
+        _nearbyUiState.update { it.copy(queryInput = input) }
+    }
+
+    fun onNearbyChannelFilterSelected(channel: Channel?) {
+        _nearbyUiState.update { it.copy(selectedChannelFilter = channel) }
+    }
+
+    fun searchNearbyByAddress(customQuery: String? = null) {
+        val query = (customQuery ?: _nearbyUiState.value.queryInput).trim()
+        if (query.isEmpty()) {
+            _nearbyUiState.update {
+                it.copy(searchState = NearbySearchState.Error("請先輸入欲查詢的地點、路名或地址（例如：台北車站、信義區市府路）。"))
+            }
+            return
+        }
+        _nearbyUiState.update {
+            it.copy(
+                queryInput = query,
+                lastSearchWasGps = false,
+                searchState = NearbySearchState.Loading("正在透過 OpenStreetMap Nominatim 查詢地點…"),
+            )
+        }
+        viewModelScope.launch {
+            val geocodeResult = osmRepository.geocodeAddress(query)
+            geocodeResult.fold(
+                onSuccess = { location ->
+                    _nearbyUiState.update {
+                        it.copy(searchState = NearbySearchState.Loading("正在透過 Overpass API 搜尋 1.5 公里內七大通路門市…"))
+                    }
+                    queryStoresAtCoordinates(
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        label = location.displayName,
+                    )
+                },
+                onFailure = { error ->
+                    _nearbyUiState.update {
+                        it.copy(
+                            searchState = NearbySearchState.Error(
+                                error.message ?: "地點地理編碼失敗，請檢查網路或換個關鍵字重試。",
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun searchNearbyByCurrentLocation() {
+        _nearbyUiState.update {
+            it.copy(
+                lastSearchWasGps = true,
+                searchState = NearbySearchState.Loading("正在取得裝置目前定位（僅在裝置端使用）…"),
+            )
+        }
+        viewModelScope.launch {
+            val location = DeviceLocationHelper.getCurrentOrLastLocation(appContext)
+            if (location == null) {
+                _nearbyUiState.update {
+                    it.copy(
+                        searchState = NearbySearchState.Error(
+                            "無法取得目前定位（請確認定位服務已開啟，或直接於上方輸入地址/地標查詢）。",
+                        ),
+                    )
+                }
+                return@launch
+            }
+            _nearbyUiState.update {
+                it.copy(searchState = NearbySearchState.Loading("已取得定位，正在搜尋 1.5 公里內七大通路門市…"))
+            }
+            queryStoresAtCoordinates(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                label = String.format("目前定位（%.5f, %.5f）", location.latitude, location.longitude),
+            )
+        }
+    }
+
+    fun retryNearbySearch() {
+        val state = _nearbyUiState.value
+        if (state.lastSearchWasGps) {
+            searchNearbyByCurrentLocation()
+        } else {
+            searchNearbyByAddress(state.queryInput)
+        }
+    }
+
+    private suspend fun queryStoresAtCoordinates(
+        latitude: Double,
+        longitude: Double,
+        label: String,
+    ) {
+        val storesResult = osmRepository.findNearbyOfficialStores(latitude, longitude)
+        storesResult.fold(
+            onSuccess = { stores ->
+                _nearbyUiState.update {
+                    it.copy(
+                        searchState = NearbySearchState.Success(
+                            locationLabel = label,
+                            latitude = latitude,
+                            longitude = longitude,
+                            stores = stores,
+                        ),
+                    )
+                }
+            },
+            onFailure = { error ->
+                _nearbyUiState.update {
+                    it.copy(
+                        searchState = NearbySearchState.Error(
+                            error.message ?: "無法取得附近門市資料，請檢查網路後重試。",
+                        ),
+                    )
+                }
+            },
+        )
+    }
+
+    fun openStoreDetail(store: NearbyStore) {
+        val products = OfficialCatalog.getProductsForChannel(store.channel)
+        viewModelScope.launch {
+            val inventoryResult = if (products.isNotEmpty()) {
+                inventoryProvider.getInventory(store, products.first())
+            } else {
+                InventoryResult.Unknown()
+            }
+            _nearbyUiState.update {
+                it.copy(
+                    selectedStoreDetail = StoreDetailState(
+                        store = store,
+                        officialProducts = products,
+                        inventoryResult = inventoryResult,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun closeStoreDetail() {
+        _nearbyUiState.update { it.copy(selectedStoreDetail = null) }
+    }
+
+    // --- 商品篩選 ---
+    fun onProductChannelSelected(channel: Channel?) {
+        _productsUiState.update { it.copy(selectedChannel = channel) }
+    }
+
+    fun onProductSearchChanged(query: String) {
+        _productsUiState.update { it.copy(searchQuery = query) }
+    }
+
+    // --- 設定（加碼週 & 本地提醒）---
+    fun updateBonusWeek(config: BonusWeekConfig) {
+        viewModelScope.launch {
+            preferencesRepository.updateBonusWeek(config)
+        }
+    }
+
+    fun updateReminder(config: ReminderConfig) {
+        viewModelScope.launch {
+            preferencesRepository.updateReminder(config)
+            ReminderScheduler.syncSchedule(appContext, config)
+        }
+    }
+}
