@@ -75,6 +75,42 @@ fun openExternalUrlSafely(context: Context, url: String) {
     }
 }
 
+/**
+ * 優先嘗試開啟已安裝之通路官方 App；若裝置未安裝或開啟失敗，自動退回公開官方網站。
+ */
+fun openChannelAppOrWebsite(context: Context, channel: Channel) {
+    val pkg = channel.appPackageName
+    if (!pkg.isNullOrBlank()) {
+        try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launchIntent)
+                return
+            }
+        } catch (_: Exception) {
+            // Fallback to public official website below
+        }
+    }
+    val fallbackUrl = channel.stockCheckUrl
+    if (!fallbackUrl.isNullOrBlank()) {
+        openExternalUrlSafely(context, fallbackUrl)
+    } else {
+        Toast.makeText(
+            context,
+            "此通路未提供公開線上庫存查詢，請以門市現場為準。",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+}
+
+fun formatTaipeiQueryTime(millis: Long): String {
+    val fmt = SimpleDateFormat("HH:mm", Locale.TAIWAN).apply {
+        timeZone = TaipeiDateUtil.taipeiTimeZone
+    }
+    return fmt.format(java.util.Date(millis))
+}
+
 @Composable
 fun ChannelBadge(
     channel: Channel,

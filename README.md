@@ -40,23 +40,37 @@
   - 樂家康超市：14 項
   - 萊爾富：14 項
 
-## 庫存限制說明
+## 庫存查詢功能與限制說明
 
-- 目前七大合作通路均未提供開放給民間開源 App 使用的官方授權即時庫存 API。
-- 本專案架構內建 `InventoryProvider` 介面與預設 `NoVerifiedInventoryProvider` 實作，固定回傳 `InventoryResult.Unknown`，並於門市頁面明確標示「**庫存請至通路 App 查詢**」，絕不顯示任何推估或編造的庫存數量。
-- 針對支援庫存查詢之通路（7-ELEVEN OPENPOINT、全家、萊爾富 Hi-Life VIP），提供開啟公開官方網站的快捷按鈕。
-- 缺貨處理參考：
+本專案以 `InventoryProvider` 與 `InventoryService` 架構試作 7-ELEVEN、全家、萊爾富三家通路的實驗性即時庫存整合，並嚴格遵守「**不登入會員帳號、不寫死或竊取憑證／Token／`MID_V`、不編造假庫存**」原則：
+
+- **非官方介面與可能失效風險**：三家通路 App 內的庫存地圖皆屬通路自用未公開介面，並非官方第三方 API，隨時可能調整格式、加上驗證或停止回應。
+- **三家通路目前實作與卡點狀態**：
+  - **7-ELEVEN（`SevenElevenInventoryProvider`）— 維持降級**：OPENPOINT i地圖底層介面需先以會員／裝置簽發之 `MID_V` 憑證換取短期 `AccessToken`（且會定期過期），無公開免登入介面。為避免竊取或寫死他人憑證，預設誠實降級為「庫存請至通路 App 查詢」。
+  - **全家（`FamilyMartInventoryProvider`）— 維持降級**：開源社群常見之 `MapProductInfo`（`ProjectCode=202106302`）屬「友善食光」即期品庫存，與「鮮乳週報地圖」常態鮮乳庫存不同，不可混用。目前尚無公開已驗證之鮮乳週報地圖免登入端點與專屬 `ProjectCode`，因此預設不發送未驗證請求並誠實降級；類別內部已保留 9 秒逾時與 JSON 容錯解析框架供未來驗證後銜接。
+  - **萊爾富（`HiLifeInventoryProvider`）— 維持降級**：Hi-Life VIP 門市商品庫存查詢屬 App 內部封閉介面，無公開免登入端點規格，維持誠實降級。
+  - **其餘通路（OK、全聯福利中心、美廉社Simple Mart、樂家康超市）**：沿用 `NoVerifiedInventoryProvider`，一律顯示「庫存請至通路 App 查詢」。
+- **查詢頻率節制與快取**：
+  - 只在使用者點開門市詳情或手動點選重新整理時才觸發查詢，不做背景大量抓取，亦不做自動輪詢。
+  - 查詢結果以「通路＋門市／座標」為鍵值快取 **10 分鐘**，快取有效期間內不重複請求；單次網路請求逾時 8–10 秒且失敗不自動連續重試。
+- **「即時庫存查詢（實驗性）」開關**：
+  - 可於 App「設定」頁一鍵開啟或關閉（預設開啟，並持久化於本機）。關閉後三家通路一律直接降級顯示，且完全不發送庫存查詢請求。
+- **降級與顯示行為**：
+  - 任一通路發生查詢失敗、逾時、格式變動、需要憑證或開關關閉時，僅該通路自動降級為「**庫存請至通路 App 查詢**」，並提供開啟對應通路 App（未安裝時自動退回公開官網）之按鈕；其他通路不受影響，UI 亦絕不暴露錯誤堆疊，且「未知」絕不會被顯示為 `0` 或「缺貨」。
+  - 取得庫存資料時會標示查詢時間與「庫存為通路系統資料，實際以門市為準」。
+- **缺貨處理參考**：
   - OK、萊爾富：可於門市現場登記。
   - 全聯福利中心、美廉社Simple Mart：建議改換其他可兌換品項或改至其他門市。
   - 其他通路：請以臺北市鮮奶週報官方或門市現場公告為準。
 
-## OpenStreetMap（Nominatim / Overpass API）說明
+## OpenStreetMap（Overpass / Photon / Nominatim）說明
 
-- 「附近門市」功能完全不需商業地圖 API Key：
-  - **Nominatim**：用於將使用者手動輸入的地址或地標轉換為經緯度座標。
-  - **Overpass API**：用於查詢指定座標周邊半徑 1.5 公里內標記為 `shop=convenience` 或 `shop=supermarket` 的 OpenStreetMap 節點與建物，再於裝置端比對名稱與品牌標籤辨識七大合作通路。
-- 所有對 OSM 服務的請求皆依規範帶入識別用 `User-Agent` 標頭。
-- 門市地址僅由 OpenStreetMap 真實 `addr:*` 標籤組合；若 OSM 資料中未填寫地址，App 會誠實顯示「地址未提供」與經緯度座標，絕不編造地址。
+- 「附近門市」功能完全不需商業地圖 API Key，僅在使用者主動開啟或手動搜尋時發送請求，並提供 **10 分鐘** 座標結果快取：
+  - **地理編碼**：透過 **Nominatim**（備援 **Komoot Photon**）將手動輸入的地址或地標轉換為經緯度座標。
+  - **主查詢（Overpass API）**：以精簡 node-only QL 查詢指定座標周邊半徑 1.2 公里內之 `shop=convenience` / `shop=supermarket` 節點，單節點設定 12–13 秒逾時避免長時間卡住。
+  - **公開免金鑰備援（Photon / Nominatim viewbox）**：當 Overpass 節點忙碌、逾時或回傳非 JSON 時，自動切換至 **Komoot Photon**（`photon.komoot.io`）與遵守節流規範之 **Nominatim** 邊界搜尋，同樣辨識 7-ELEVEN、全家、萊爾富等七大合作通路，絕不以假資料冒充真實門市。
+- 所有對 OSM 服務的請求皆依規範帶入識別用 `User-Agent` 標頭，技術錯誤細節僅寫入 Logcat，UI 保持簡潔提示並提供重試按鈕。
+- 門市地址僅由 OpenStreetMap 真實地址欄位組合；若 OSM 資料中未填寫地址，App 會誠實顯示「地址未提供」與經緯度座標，絕不編造地址。
 - 地圖資料版權歸屬 © OpenStreetMap contributors（ODbL）。
 
 ## 開源授權

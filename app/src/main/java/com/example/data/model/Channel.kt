@@ -2,7 +2,7 @@ package com.example.data.model
 
 /**
  * 臺北市「鮮奶週報－生生喝鮮奶」七大合作通路定義。
- * 包含公開庫存查詢網站入口（僅支援有公開網頁/App 查詢服務之通路）與門市缺貨處理說明。
+ * 包含公開庫存查詢 App 套件名稱（已安裝時優先開啟）與公開網站備援網址，以及門市缺貨處理說明。
  */
 enum class Channel(
     val id: String,
@@ -11,6 +11,7 @@ enum class Channel(
     val hasStockCheckEntry: Boolean,
     val stockCheckButtonLabel: String?,
     val stockCheckUrl: String?,
+    val appPackageName: String?,
     val outOfStockGuidance: String,
 ) {
     SEVEN_ELEVEN(
@@ -18,8 +19,9 @@ enum class Channel(
         displayName = "7-ELEVEN",
         shortName = "7-ELEVEN",
         hasStockCheckEntry = true,
-        stockCheckButtonLabel = "前往 7-ELEVEN OPENPOINT 查庫存",
+        stockCheckButtonLabel = "開啟 7-ELEVEN OPENPOINT 查庫存",
         stockCheckUrl = "https://www.openpoint.com.tw/",
+        appPackageName = "tw.net.pic.m.openpoint",
         outOfStockGuidance = "若門市缺貨，請以臺北市鮮奶週報官方或 7-ELEVEN 門市現場公告為準。",
     ),
     OK_MART(
@@ -29,6 +31,7 @@ enum class Channel(
         hasStockCheckEntry = false,
         stockCheckButtonLabel = null,
         stockCheckUrl = null,
+        appPackageName = null,
         outOfStockGuidance = "若門市缺貨，可於 OK 門市現場登記，待補貨後依門市通知領取。",
     ),
     FAMILY_MART(
@@ -36,8 +39,9 @@ enum class Channel(
         displayName = "全家",
         shortName = "全家",
         hasStockCheckEntry = true,
-        stockCheckButtonLabel = "前往全家便利商店查詢",
+        stockCheckButtonLabel = "開啟全家 App / 官網查庫存",
         stockCheckUrl = "https://www.family.com.tw/",
+        appPackageName = "grasea.familife",
         outOfStockGuidance = "若門市缺貨，請以臺北市鮮奶週報官方或全家門市現場公告為準。",
     ),
     PX_MART(
@@ -47,6 +51,7 @@ enum class Channel(
         hasStockCheckEntry = false,
         stockCheckButtonLabel = null,
         stockCheckUrl = null,
+        appPackageName = null,
         outOfStockGuidance = "若門市缺貨，建議改換全聯其他可兌換品項，或改至其他門市兌換。",
     ),
     SIMPLE_MART(
@@ -56,6 +61,7 @@ enum class Channel(
         hasStockCheckEntry = false,
         stockCheckButtonLabel = null,
         stockCheckUrl = null,
+        appPackageName = null,
         outOfStockGuidance = "若門市缺貨，建議改換美廉社其他可兌換品項，或改至其他門市兌換。",
     ),
     LE_JIA_KANG(
@@ -65,6 +71,7 @@ enum class Channel(
         hasStockCheckEntry = false,
         stockCheckButtonLabel = null,
         stockCheckUrl = null,
+        appPackageName = null,
         outOfStockGuidance = "若門市缺貨，請以臺北市鮮奶週報官方或樂家康超市門市現場公告為準。",
     ),
     HI_LIFE(
@@ -72,8 +79,9 @@ enum class Channel(
         displayName = "萊爾富",
         shortName = "萊爾富",
         hasStockCheckEntry = true,
-        stockCheckButtonLabel = "前往萊爾富 Hi-Life VIP 查庫存",
+        stockCheckButtonLabel = "開啟萊爾富 Hi-Life VIP 查庫存",
         stockCheckUrl = "https://www.hilife.com.tw/",
+        appPackageName = "com.hilife.vipapp",
         outOfStockGuidance = "若門市缺貨，可於萊爾富門市現場登記，待補貨後依門市通知領取。",
     );
 

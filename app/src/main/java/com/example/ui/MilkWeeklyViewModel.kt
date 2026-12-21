@@ -4,9 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.catalog.OfficialCatalog
-import com.example.data.inventory.InventoryProvider
 import com.example.data.inventory.InventoryResult
-import com.example.data.inventory.NoVerifiedInventoryProvider
+import com.example.data.inventory.InventoryService
+import com.example.data.inventory.StoreInventoryStatus
 import com.example.data.local.AppPreferences
 import com.example.data.local.AppPreferencesRepository
 import com.example.data.local.BonusWeekConfig
@@ -76,13 +76,15 @@ sealed interface NearbySearchState {
 data class StoreDetailState(
     val store: NearbyStore,
     val officialProducts: List<OfficialProduct>,
-    val inventoryResult: InventoryResult,
+    val inventoryStatus: StoreInventoryStatus,
+    val isRefreshingInventory: Boolean = false,
 )
 
 data class NearbyUiState(
     val queryInput: String = "",
     val selectedChannelFilter: Channel? = null,
     val searchState: NearbySearchState = NearbySearchState.Idle,
+    val storeInventoryMap: Map<String, StoreInventoryStatus> = emptyMap(),
     val selectedStoreDetail: StoreDetailState? = null,
     val lastSearchWasGps: Boolean = false,
 )
@@ -98,7 +100,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
     private val repository = MilkWeeklyRepository(db.childDao(), db.redemptionDao())
     private val preferencesRepository = AppPreferencesRepository(appContext)
     private val osmRepository = OsmStoreRepository()
-    private val inventoryProvider: InventoryProvider = NoVerifiedInventoryProvider()
+    private val inventoryService = InventoryService()
 
     private val currentWeekWindow = MutableStateFlow(TaipeiDateUtil.currentWeekWindow())
 
@@ -228,7 +230,10 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         _nearbyUiState.update { it.copy(selectedChannelFilter = channel) }
     }
 
-    fun searchNearbyByAddress(customQuery: String? = null) {
+    fun searchNearbyByAddress(
+        customQuery: String? = null,
+        forceRefresh: Boolean = false,
+    ) {
         val query = (customQuery ?: _nearbyUiState.value.queryInput).trim()
         if (query.isEmpty()) {
             _nearbyUiState.update {
@@ -240,7 +245,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 queryInput = query,
                 lastSearchWasGps = false,
-                searchState = NearbySearchState.Loading("正在透過 OpenStreetMap Nominatim 查詢地點…"),
+                searchState = NearbySearchState.Loading("正在查詢地點座標…"),
             )
         }
         viewModelScope.launch {
@@ -248,19 +253,20 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
             geocodeResult.fold(
                 onSuccess = { location ->
                     _nearbyUiState.update {
-                        it.copy(searchState = NearbySearchState.Loading("正在透過 Overpass API 搜尋 1.5 公里內七大通路門市…"))
+                        it.copy(searchState = NearbySearchState.Loading("正在透過 OpenStreetMap 搜尋附近七大通路門市…"))
                     }
                     queryStoresAtCoordinates(
                         latitude = location.latitude,
                         longitude = location.longitude,
                         label = location.displayName,
+                        forceRefresh = forceRefresh,
                     )
                 },
                 onFailure = { error ->
                     _nearbyUiState.update {
                         it.copy(
                             searchState = NearbySearchState.Error(
-                                error.message ?: "地點地理編碼失敗，請檢查網路或換個關鍵字重試。",
+                                error.message ?: "地點查詢失敗，請檢查網路或換個關鍵字重試。",
                             ),
                         )
                     }
@@ -269,7 +275,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun searchNearbyByCurrentLocation() {
+    fun searchNearbyByCurrentLocation(forceRefresh: Boolean = false) {
         _nearbyUiState.update {
             it.copy(
                 lastSearchWasGps = true,
@@ -289,12 +295,13 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
                 return@launch
             }
             _nearbyUiState.update {
-                it.copy(searchState = NearbySearchState.Loading("已取得定位，正在搜尋 1.5 公里內七大通路門市…"))
+                it.copy(searchState = NearbySearchState.Loading("已取得定位，正在搜尋附近七大通路門市…"))
             }
             queryStoresAtCoordinates(
                 latitude = location.latitude,
                 longitude = location.longitude,
                 label = String.format("目前定位（%.5f, %.5f）", location.latitude, location.longitude),
+                forceRefresh = forceRefresh,
             )
         }
     }
@@ -302,9 +309,9 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
     fun retryNearbySearch() {
         val state = _nearbyUiState.value
         if (state.lastSearchWasGps) {
-            searchNearbyByCurrentLocation()
+            searchNearbyByCurrentLocation(forceRefresh = true)
         } else {
-            searchNearbyByAddress(state.queryInput)
+            searchNearbyByAddress(state.queryInput, forceRefresh = true)
         }
     }
 
@@ -312,10 +319,33 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         latitude: Double,
         longitude: Double,
         label: String,
+        forceRefresh: Boolean = false,
     ) {
-        val storesResult = osmRepository.findNearbyOfficialStores(latitude, longitude)
+        val storesResult = osmRepository.findNearbyOfficialStores(
+            latitude = latitude,
+            longitude = longitude,
+            forceRefresh = forceRefresh,
+        )
         storesResult.fold(
             onSuccess = { stores ->
+                // 先帶入已存在的 10 分鐘快取狀態（不做背景大量抓取）
+                val cachedMap = buildMap<String, StoreInventoryStatus> {
+                    val experimentalOn = preferences.value.experimentalInventoryEnabled
+                    stores.forEach { store ->
+                        if (!experimentalOn) {
+                            put(
+                                store.id,
+                                StoreInventoryStatus.Degraded(
+                                    userMessage = InventoryResult.DEFAULT_FALLBACK_MESSAGE,
+                                    debugReason = InventoryService.EXPERIMENTAL_DISABLED_REASON,
+                                    checkedAtMillis = System.currentTimeMillis(),
+                                ),
+                            )
+                        } else {
+                            inventoryService.getCachedStatus(store)?.let { put(store.id, it) }
+                        }
+                    }
+                }
                 _nearbyUiState.update {
                     it.copy(
                         searchState = NearbySearchState.Success(
@@ -324,6 +354,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
                             longitude = longitude,
                             stores = stores,
                         ),
+                        storeInventoryMap = cachedMap,
                     )
                 }
             },
@@ -339,21 +370,80 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
+    /**
+     * 只在使用者點擊開啟門市詳情時查詢該門市庫存（10 分鐘快取未過期時直接沿用快取不重發請求）。
+     */
     fun openStoreDetail(store: NearbyStore) {
         val products = OfficialCatalog.getProductsForChannel(store.channel)
+        val cachedOrCurrent = _nearbyUiState.value.storeInventoryMap[store.id]
+            ?: inventoryService.getCachedStatus(store)
+
+        _nearbyUiState.update {
+            it.copy(
+                selectedStoreDetail = StoreDetailState(
+                    store = store,
+                    officialProducts = products,
+                    inventoryStatus = cachedOrCurrent ?: StoreInventoryStatus.Loading,
+                    isRefreshingInventory = cachedOrCurrent == null,
+                ),
+            )
+        }
+
+        if (cachedOrCurrent == null) {
+            fetchStoreInventory(store = store, forceRefresh = false)
+        }
+    }
+
+    /**
+     * 使用者於門市詳情點擊手動重新整理（跳過 10 分鐘快取重新查詢單一門市）。
+     */
+    fun refreshSelectedStoreInventory() {
+        val detail = _nearbyUiState.value.selectedStoreDetail ?: return
+        fetchStoreInventory(store = detail.store, forceRefresh = true)
+    }
+
+    private fun fetchStoreInventory(store: NearbyStore, forceRefresh: Boolean) {
         viewModelScope.launch {
-            val inventoryResult = if (products.isNotEmpty()) {
-                inventoryProvider.getInventory(store, products.first())
-            } else {
-                InventoryResult.Unknown()
+            val experimentalEnabled = preferencesRepository.getPreferencesOnce().experimentalInventoryEnabled
+            _nearbyUiState.update { state ->
+                val updatedMap = state.storeInventoryMap + (store.id to StoreInventoryStatus.Loading)
+                val updatedDetail = state.selectedStoreDetail?.let { detail ->
+                    if (detail.store.id == store.id) {
+                        detail.copy(
+                            inventoryStatus = StoreInventoryStatus.Loading,
+                            isRefreshingInventory = true,
+                        )
+                    } else {
+                        detail
+                    }
+                }
+                state.copy(
+                    storeInventoryMap = updatedMap,
+                    selectedStoreDetail = updatedDetail,
+                )
             }
-            _nearbyUiState.update {
-                it.copy(
-                    selectedStoreDetail = StoreDetailState(
-                        store = store,
-                        officialProducts = products,
-                        inventoryResult = inventoryResult,
-                    ),
+
+            val status = inventoryService.queryStoreInventory(
+                store = store,
+                experimentalEnabled = experimentalEnabled,
+                forceRefresh = forceRefresh,
+            )
+
+            _nearbyUiState.update { state ->
+                val updatedMap = state.storeInventoryMap + (store.id to status)
+                val updatedDetail = state.selectedStoreDetail?.let { detail ->
+                    if (detail.store.id == store.id) {
+                        detail.copy(
+                            inventoryStatus = status,
+                            isRefreshingInventory = false,
+                        )
+                    } else {
+                        detail
+                    }
+                }
+                state.copy(
+                    storeInventoryMap = updatedMap,
+                    selectedStoreDetail = updatedDetail,
                 )
             }
         }
@@ -372,7 +462,7 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         _productsUiState.update { it.copy(searchQuery = query) }
     }
 
-    // --- 設定（加碼週 & 本地提醒）---
+    // --- 設定（加碼週、本地提醒、實驗性即時庫存開關）---
     fun updateBonusWeek(config: BonusWeekConfig) {
         viewModelScope.launch {
             preferencesRepository.updateBonusWeek(config)
@@ -383,6 +473,36 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             preferencesRepository.updateReminder(config)
             ReminderScheduler.syncSchedule(appContext, config)
+        }
+    }
+
+    fun updateExperimentalInventoryEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateExperimentalInventoryEnabled(enabled)
+            if (!enabled) {
+                val degradedNow = StoreInventoryStatus.Degraded(
+                    userMessage = InventoryResult.DEFAULT_FALLBACK_MESSAGE,
+                    debugReason = InventoryService.EXPERIMENTAL_DISABLED_REASON,
+                    checkedAtMillis = System.currentTimeMillis(),
+                )
+                _nearbyUiState.update { state ->
+                    val currentStores = (state.searchState as? NearbySearchState.Success)?.stores.orEmpty()
+                    val degradedMap = currentStores.associate { it.id to degradedNow }
+                    val updatedDetail = state.selectedStoreDetail?.copy(
+                        inventoryStatus = degradedNow,
+                        isRefreshingInventory = false,
+                    )
+                    state.copy(
+                        storeInventoryMap = degradedMap,
+                        selectedStoreDetail = updatedDetail,
+                    )
+                }
+            } else {
+                // 重新開啟時清除暫存的停用狀態，待使用者點門市或手動重新整理時再依快取規則查詢
+                _nearbyUiState.update { state ->
+                    state.copy(storeInventoryMap = emptyMap())
+                }
+            }
         }
     }
 }

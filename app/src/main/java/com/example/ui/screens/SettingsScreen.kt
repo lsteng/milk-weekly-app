@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Remove
@@ -87,6 +88,7 @@ fun SettingsScreen(
     children: List<ChildEntity>,
     onUpdateReminder: (ReminderConfig) -> Unit,
     onUpdateBonusWeek: (BonusWeekConfig) -> Unit,
+    onUpdateExperimentalInventoryEnabled: (Boolean) -> Unit,
     onAddChild: (name: String, note: String) -> Unit,
     onUpdateChild: (child: ChildEntity, name: String, note: String) -> Unit,
     onDeleteChild: (child: ChildEntity) -> Unit,
@@ -457,6 +459,47 @@ fun SettingsScreen(
             }
         }
 
+        // 3.5 即時庫存查詢（實驗性）開關
+        item(key = "settings_experimental_inventory") {
+            SettingsCard(
+                icon = Icons.Default.Inventory2,
+                title = "即時庫存查詢（實驗性）",
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "啟用三家通路實驗性庫存查詢",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "僅於開啟門市頁或手動重新整理時查詢，結果快取 10 分鐘。若 7-ELEVEN、全家或萊爾富無公開免登入介面或查詢異常，將自動降級為「庫存請至通路 App 查詢」。關閉後一律不發送庫存請求。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = preferences.experimentalInventoryEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateExperimentalInventoryEnabled(enabled)
+                            val msg = if (enabled) {
+                                "已開啟即時庫存查詢（實驗性）"
+                            } else {
+                                "已關閉即時庫存查詢，所有門市將降級為「庫存請至通路 App 查詢」"
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.testTag("experimental_inventory_switch"),
+                    )
+                }
+            }
+        }
+
         // 4. 政策簡介與官方網站
         item(key = "settings_policy") {
             SettingsCard(
@@ -562,7 +605,7 @@ fun SettingsScreen(
                     text = "• 不需登入帳號，不收集個人身分資料，不含廣告或追蹤 SDK。\n" +
                         "• 孩子名單、本週兌換狀態、歷史紀錄與提醒設定全數儲存在本機裝置，不會上傳至任何開發者伺服器。\n" +
                         "• 定位權限僅於您主動點選「目前定位」時在裝置端讀取，不會在背景追蹤或留存於伺服器。\n" +
-                        "• 使用「附近門市」功能時，僅會將您查詢的地點文字或當次查詢座標傳送至第三方 OpenStreetMap（Nominatim / Overpass API）以取得附近門市資訊。",
+                        "• 使用「附近門市」功能時，僅會將您查詢的地點文字或當次查詢座標傳送至第三方 OpenStreetMap 公開服務（Overpass / Photon / Nominatim）以取得附近門市資訊。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

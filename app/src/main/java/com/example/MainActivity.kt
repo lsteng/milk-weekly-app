@@ -219,12 +219,14 @@ fun MilkWeeklyApp(
 
                         MainTab.NEARBY -> NearbyScreen(
                             uiState = nearbyState,
+                            experimentalInventoryEnabled = preferences.experimentalInventoryEnabled,
                             onQueryChanged = viewModel::onNearbyQueryChanged,
                             onSearchAddress = { viewModel.searchNearbyByAddress() },
                             onSearchCurrentLocation = viewModel::searchNearbyByCurrentLocation,
                             onRetry = viewModel::retryNearbySearch,
                             onChannelFilterSelected = viewModel::onNearbyChannelFilterSelected,
                             onStoreClicked = viewModel::openStoreDetail,
+                            onRefreshSelectedStoreInventory = viewModel::refreshSelectedStoreInventory,
                             onDismissStoreDetail = viewModel::closeStoreDetail,
                             modifier = contentModifier,
                         )
@@ -247,6 +249,7 @@ fun MilkWeeklyApp(
                             children = children,
                             onUpdateReminder = viewModel::updateReminder,
                             onUpdateBonusWeek = viewModel::updateBonusWeek,
+                            onUpdateExperimentalInventoryEnabled = viewModel::updateExperimentalInventoryEnabled,
                             onAddChild = viewModel::addChild,
                             onUpdateChild = viewModel::updateChild,
                             onDeleteChild = viewModel::deleteChild,

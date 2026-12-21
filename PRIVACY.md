@@ -21,10 +21,10 @@
 
 ## 4. 第三方服務查詢說明（OpenStreetMap）
 
-- 當您主動使用「附近門市」功能時：
-  - 若您輸入地址或地標，App 會將該筆**查詢文字**傳送至 **OpenStreetMap Nominatim** 服務以轉換為座標。
-  - 取得座標後（無論來自您輸入的地址或當次裝置定位），App 會將該組**查詢座標**傳送至 **OpenStreetMap Overpass API**（`overpass-api.de` 或公開備援節點 `overpass.private.coffee`、`lz4.overpass-api.de`、`overpass.kumi.systems`）以查詢周邊便利商店與超市節點。
-- 上述查詢僅為取得附近門市資料之必要傳送，不附帶孩子名單、兌換紀錄或任何帳號識別資訊。相關服務之隱私條款請參考 OpenStreetMap Foundation 隱私政策。
+- 當您主動使用「附近門市」功能時（本機結果快取 10 分鐘，不於背景自動抓取）：
+  - 若您輸入地址或地標，App 會將該筆**查詢文字**傳送至 **OpenStreetMap Nominatim**（備援 **Komoot Photon**）以轉換為座標。
+  - 取得座標後（無論來自您輸入的地址或當次裝置定位），App 會優先將該組**查詢座標**傳送至 **OpenStreetMap Overpass API**（`overpass-api.de`、`overpass.private.coffee`）查詢周邊便利商店與超市節點；若 Overpass 節點忙碌或逾時，將改以 **Komoot Photon**（`photon.komoot.io`）或 **Nominatim** 邊界搜尋作為公開免金鑰備援。
+- 上述查詢僅為取得附近門市資料之必要傳送，不附帶孩子名單、兌換紀錄或任何帳號識別資訊。相關服務之隱私條款請參考 OpenStreetMap Foundation 與 Komoot Photon 之隱私政策。
 
 ## 5. 本地通知權限
 

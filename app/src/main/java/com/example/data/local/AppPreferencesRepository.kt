@@ -33,6 +33,7 @@ data class ReminderConfig(
 data class AppPreferences(
     val bonusWeek: BonusWeekConfig = BonusWeekConfig(),
     val reminder: ReminderConfig = ReminderConfig(),
+    val experimentalInventoryEnabled: Boolean = true,
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -47,6 +48,8 @@ class AppPreferencesRepository(private val context: Context) {
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+
+        val EXPERIMENTAL_INVENTORY_ENABLED = booleanPreferencesKey("experimental_inventory_enabled")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.milkWeeklyDataStore.data.map { prefs ->
@@ -63,6 +66,7 @@ class AppPreferencesRepository(private val context: Context) {
                 hour = (prefs[Keys.REMINDER_HOUR] ?: 18).coerceIn(0, 23),
                 minute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
             ),
+            experimentalInventoryEnabled = prefs[Keys.EXPERIMENTAL_INVENTORY_ENABLED] ?: true,
         )
     }
 
@@ -83,6 +87,12 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[Keys.REMINDER_ENABLED] = config.enabled
             prefs[Keys.REMINDER_HOUR] = config.hour.coerceIn(0, 23)
             prefs[Keys.REMINDER_MINUTE] = config.minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun updateExperimentalInventoryEnabled(enabled: Boolean) {
+        context.milkWeeklyDataStore.edit { prefs ->
+            prefs[Keys.EXPERIMENTAL_INVENTORY_ENABLED] = enabled
         }
     }
 }
