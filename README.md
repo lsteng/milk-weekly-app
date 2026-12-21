@@ -2,6 +2,8 @@
 
 一款專為臺北市「鮮奶週報－生生喝鮮奶」計畫打造的 Android 民間開源輔助工具，使用 Kotlin、Jetpack Compose 與 Material 3 開發。全程免登入、不需 API Key、不上傳個人資料，所有孩子與兌換紀錄皆儲存於本機裝置。
 
+[Google Play 下載](https://play.google.com/store/apps/details?id=com.milkweekly.app)
+
 ## 非官方聲明
 
 > **本 App 為民間開源工具，非臺北市政府官方 App，兌換規則以官方公告為準。**
