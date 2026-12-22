@@ -75,6 +75,7 @@ import com.example.ui.NearbySearchState
 import com.example.ui.NearbyUiState
 import com.example.ui.StoreDetailState
 import com.example.ui.components.ChannelBadge
+import com.example.ui.components.ChannelIconAvatar
 import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.ProductThumbnail
 import com.example.ui.components.formatTaipeiQueryTime
@@ -463,8 +464,11 @@ fun NearbyScreen(
                     items(filteredStores, key = { it.id }) { store ->
                         val inventoryStatus = uiState.storeInventoryMap[store.id]
                             ?: StoreInventoryStatus.Idle
+                        val channelIconUrl = catalogSnapshot.getChannelIconUrl(store.channel)
+                            ?: catalogSnapshot.getChannelIconUrlByName(store.name)
                         NearbyStoreCard(
                             store = store,
+                            channelIconUrl = channelIconUrl,
                             inventoryStatus = inventoryStatus,
                             onClick = { onStoreClicked(store) },
                             onOpenChannelApp = { openChannelAppOrWebsite(context, store.channel) },
@@ -477,7 +481,7 @@ fun NearbyScreen(
         item(key = "nearby_footer") {
             DataSourceFooterCard(
                 dataSourceText = catalogSnapshot.dataSourceText,
-                extraNote = "地圖與門市節點資料由 OpenStreetMap 社群貢獻者提供（© OpenStreetMap contributors）。",
+                extraNote = "地圖與門市節點資料由 OpenStreetMap 社群貢獻者提供（© OpenStreetMap contributors）。\n${OfficialCatalog.IMAGE_ATTRIBUTION_TEXT}。",
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -557,6 +561,7 @@ private fun StoreStockBadge(status: StoreInventoryStatus) {
 @Composable
 private fun NearbyStoreCard(
     store: NearbyStore,
+    channelIconUrl: String?,
     inventoryStatus: StoreInventoryStatus,
     onClick: () -> Unit,
     onOpenChannelApp: () -> Unit,
@@ -580,36 +585,57 @@ private fun NearbyStoreCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ChannelBadge(channel = store.channel)
-                    StoreStockBadge(status = inventoryStatus)
-                }
+                ChannelIconAvatar(
+                    channel = store.channel,
+                    iconUrl = channelIconUrl,
+                    size = 44.dp,
+                    cornerRadius = 11.dp,
+                )
 
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(999.dp),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ChannelBadge(
+                                channel = store.channel,
+                                showIcon = false,
+                            )
+                            StoreStockBadge(status = inventoryStatus)
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = store.formattedDistance,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
                     Text(
-                        text = store.formattedDistance,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        text = store.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
-
-            Text(
-                text = store.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
 
             Row(
                 verticalAlignment = Alignment.Top,
@@ -706,7 +732,9 @@ private fun StoreDetailSheetContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val detailChannelIconUrl = catalogSnapshot.getChannelIconUrl(channel)
+                ?: catalogSnapshot.getChannelIconUrlByName(store.name)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -716,7 +744,10 @@ private fun StoreDetailSheetContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ChannelBadge(channel = channel)
+                        ChannelBadge(
+                            channel = channel,
+                            showIcon = false,
+                        )
                         StoreStockBadge(status = inventoryStatus)
                         Text(
                             text = "約 ${store.formattedDistance}",
@@ -739,16 +770,32 @@ private fun StoreDetailSheetContent(
                         }
                     }
                 }
-                Text(
-                    text = store.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = store.address ?: "地址未提供（座標：${store.formattedCoordinates}）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChannelIconAvatar(
+                        channel = channel,
+                        iconUrl = detailChannelIconUrl,
+                        size = 44.dp,
+                        cornerRadius = 11.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = store.name,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = store.address ?: "地址未提供（座標：${store.formattedCoordinates}）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 

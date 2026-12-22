@@ -16,8 +16,8 @@ android {
     applicationId = "com.milkweekly.app"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 3
+    versionName = "1.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -99,6 +99,8 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
+  // 明確升級 androidx.fragment 至穩定版 1.8.9，覆蓋 play-services-location（經 play-services-basement 18.4.0 / play-services-base 18.5.0）傳遞帶入的過舊 1.1.0，避免 Google Play SDK 過舊警告。
+  implementation(libs.androidx.fragment)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)

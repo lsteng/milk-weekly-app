@@ -18,6 +18,10 @@ object OfficialCatalog {
     const val DATA_SOURCE_TEXT = "資料來源：臺北市鮮奶週報官方網站 page3.html，資料更新日期：2026-12-21（內建核對）"
     const val IMAGE_ATTRIBUTION_TEXT = "圖片來源：臺北市鮮奶週報官方網站，僅供辨識"
 
+    // 7 大通路官方圖示 URL（核對自 https://milk.tp.edu.tw/api/channel-data）
+    val defaultChannelIconUrls: Map<Channel, String> =
+        Channel.entries.associateWith { it.defaultIconUrl }
+
     // 36 種官方品項（嚴格核對，含官方網站 page3.html / api/channel-data 對應之正式商品圖 URL）
     private val ruisuiWhole290 = OfficialProduct(
         id = "ruisui_whole_290",

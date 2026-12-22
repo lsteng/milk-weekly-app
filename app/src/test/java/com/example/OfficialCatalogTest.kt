@@ -56,6 +56,20 @@ class OfficialCatalogTest {
     }
 
     @Test
+    fun verifyAllSevenBuiltInChannelsHaveOfficialIconUrls() {
+        val iconUrls = OfficialCatalog.defaultChannelIconUrls
+        assertEquals(7, iconUrls.size)
+        Channel.entries.forEach { channel ->
+            val url = iconUrls[channel]
+            assertTrue(
+                "通路 ${channel.displayName} 缺少官方通路 icon URL",
+                !url.isNullOrBlank() && url.startsWith("https://milk.tp.edu.tw/storage/channels/") && url.endsWith(".png"),
+            )
+        }
+        assertEquals(7, iconUrls.values.distinct().size)
+    }
+
+    @Test
     fun verifyChannelMatcherRecognizesSevenChannelsOnly() {
         assertEquals(Channel.SEVEN_ELEVEN, ChannelMatcher.match(mapOf("name" to "7-ELEVEN 市府門市")))
         assertEquals(Channel.OK_MART, ChannelMatcher.match(mapOf("brand" to "OK超商")))

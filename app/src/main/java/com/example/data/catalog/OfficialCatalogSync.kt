@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.model.Channel
 import com.example.data.model.OfficialProduct
 import com.example.data.model.ProductType
+import com.example.data.nearby.ChannelMatcher
 import com.example.util.TaipeiDateUtil
 import java.io.File
 import java.io.IOException
@@ -30,6 +31,7 @@ data class CatalogSnapshot(
     val isSyncedFromOfficial: Boolean,
     val updatedDateLabel: String,
     val syncedAtMillis: Long? = null,
+    val channelIconUrls: Map<Channel, String> = OfficialCatalog.defaultChannelIconUrls,
 ) {
     val channelCount: Int
         get() = productsByChannel.size
@@ -52,6 +54,18 @@ data class CatalogSnapshot(
 
     fun getChannelsForProduct(productId: String): List<Channel> =
         productsByChannel.filterValues { list -> list.any { it.id == productId } }.keys.toList()
+
+    fun getChannelIconUrl(channel: Channel): String? =
+        channelIconUrls[channel]?.takeIf { it.isNotBlank() }
+
+    /**
+     * 依門市或通路原始名稱（支援 7-ELEVEN/統一超商、全家、萊爾富、OK、全聯、美廉社、樂家康等寫法）
+     * 正規化對應至官方通路 icon URL；對應不到或無圖時回傳 null 供 UI 降級顯示文字徽章。
+     */
+    fun getChannelIconUrlByName(rawChannelName: String?): String? {
+        val matched = OfficialCatalogParser.matchOfficialChannel(rawChannelName.orEmpty()) ?: return null
+        return getChannelIconUrl(matched)
+    }
 }
 
 sealed interface CatalogSyncOutcome {
@@ -83,6 +97,7 @@ object OfficialCatalogParser {
         isSyncedFromOfficial = false,
         updatedDateLabel = OfficialCatalog.DATA_UPDATE_DATE,
         syncedAtMillis = null,
+        channelIconUrls = OfficialCatalog.defaultChannelIconUrls,
     )
 
     fun parseAndValidateChannelDataJson(
@@ -101,12 +116,17 @@ object OfficialCatalogParser {
         return try {
             val channelArray = JSONArray(trimmed)
             val productsByChannel = linkedMapOf<Channel, MutableList<OfficialProduct>>()
+            val parsedChannelIconUrls = linkedMapOf<Channel, String>()
             val uniqueById = linkedMapOf<String, OfficialProduct>()
 
             for (i in 0 until channelArray.length()) {
                 val chObj = channelArray.optJSONObject(i) ?: continue
                 val chName = chObj.optString("name", "").trim()
                 val channel = matchOfficialChannel(chName) ?: continue
+                val rawChannelImg = if (chObj.isNull("image")) null else chObj.optString("image", "")
+                resolveOfficialMediaUrl(rawChannelImg)?.let { resolvedChannelImg ->
+                    parsedChannelIconUrls.putIfAbsent(channel, resolvedChannelImg)
+                }
                 val prodArray = chObj.optJSONArray("products") ?: continue
 
                 val channelList = productsByChannel.getOrPut(channel) { mutableListOf() }
@@ -171,6 +191,7 @@ object OfficialCatalogParser {
                 isSyncedFromOfficial = true,
                 updatedDateLabel = updatedDateLabel,
                 syncedAtMillis = syncedAtMillis,
+                channelIconUrls = parsedChannelIconUrls,
             )
 
             validateSnapshotSanity(
@@ -212,18 +233,7 @@ object OfficialCatalogParser {
     }
 
     internal fun matchOfficialChannel(rawName: String): Channel? {
-        val n = rawName.trim().lowercase()
-        if (n.isEmpty()) return null
-        return when {
-            n.contains("7-eleven") || n.contains("7-11") || n.contains("統一超商") -> Channel.SEVEN_ELEVEN
-            n == "ok" || n.contains("ok超商") || n.contains("ok便利") || n.contains("ok mart") -> Channel.OK_MART
-            n.contains("全家") || n.contains("familymart") -> Channel.FAMILY_MART
-            n.contains("全聯") || n.contains("px") -> Channel.PX_MART
-            n.contains("美廉社") || n.contains("simple mart") -> Channel.SIMPLE_MART
-            n.contains("樂家康") -> Channel.LE_JIA_KANG
-            n.contains("萊爾富") || n.contains("hi-life") -> Channel.HI_LIFE
-            else -> null
-        }
+        return ChannelMatcher.matchName(rawName)
     }
 
     /**
@@ -309,7 +319,7 @@ class OfficialCatalogSyncRepository(
         private const val TAG = "OfficialCatalogSync"
         private const val CACHE_FILE_NAME = "official_catalog_cache.json"
         private const val USER_AGENT =
-            "MilkWeeklyApp/1.1 (Android; com.milkweekly.app; https://github.com/lsteng/milk-weekly-app)"
+            "MilkWeeklyApp/1.2 (Android; com.milkweekly.app; https://github.com/lsteng/milk-weekly-app)"
         const val AUTO_SYNC_INTERVAL_MILLIS = 24L * 60L * 60L * 1000L
     }
 
@@ -351,6 +361,11 @@ class OfficialCatalogSyncRepository(
 
     fun shouldAutoSync(snapshot: CatalogSnapshot, nowMillis: Long = clock()): Boolean {
         val syncedAt = snapshot.syncedAtMillis ?: return true
+        // 舊快取若尚未含通路 icon URL，主動觸發下次同步補齊（期間不崩潰、以文字徽章顯示）
+        val missingChannelIcons = snapshot.productsByChannel.keys.any { ch ->
+            snapshot.getChannelIconUrl(ch).isNullOrBlank()
+        }
+        if (missingChannelIcons) return true
         return (nowMillis - syncedAt) >= AUTO_SYNC_INTERVAL_MILLIS
     }
 

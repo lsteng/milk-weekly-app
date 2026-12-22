@@ -161,6 +161,7 @@ fun WeeklyScreen(
             ) { status ->
                 ChildWeeklyCard(
                     status = status,
+                    channelIconUrls = catalogSnapshot.channelIconUrls,
                     onEditChild = { editingChild = status.child },
                     onDeleteChild = { deletingChild = status.child },
                     onMarkRedeemed = { recordingForChild = status.child },
@@ -496,6 +497,7 @@ private fun EmptyChildrenCard(onAddFirstChild: () -> Unit) {
 @Composable
 private fun ChildWeeklyCard(
     status: ChildWeeklyStatus,
+    channelIconUrls: Map<Channel, String>,
     onEditChild: () -> Unit,
     onDeleteChild: () -> Unit,
     onMarkRedeemed: () -> Unit,
@@ -634,7 +636,10 @@ private fun ChildWeeklyCard(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (channel != null) {
-                                        ChannelBadge(channel = channel)
+                                        ChannelBadge(
+                                            channel = channel,
+                                            iconUrl = channelIconUrls[channel],
+                                        )
                                     }
                                     Text(
                                         text = TaipeiDateUtil.formatDisplayDate(record.redeemedDate),

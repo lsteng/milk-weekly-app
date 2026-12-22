@@ -56,6 +56,7 @@ import com.example.data.model.Channel
 import com.example.data.model.OfficialProduct
 import com.example.ui.ProductsUiState
 import com.example.ui.components.ChannelBadge
+import com.example.ui.components.ChannelIconAvatar
 import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.ProductThumbnail
 
@@ -272,6 +273,7 @@ fun ProductsScreen(
             ) { item ->
                 ProductCatalogCard(
                     item = item,
+                    channelIconUrls = catalogSnapshot.channelIconUrls,
                     onClick = {
                         selectedProductDetail = ProductDisplayItem(
                             product = item.product,
@@ -295,7 +297,7 @@ fun ProductsScreen(
         ) {
             ProductDetailSheetContent(
                 item = detail,
-                dataSourceText = catalogSnapshot.dataSourceText,
+                catalogSnapshot = catalogSnapshot,
             )
         }
     }
@@ -305,6 +307,7 @@ fun ProductsScreen(
 @Composable
 private fun ProductCatalogCard(
     item: ProductDisplayItem,
+    channelIconUrls: Map<Channel, String>,
     onClick: () -> Unit,
 ) {
     val product = item.product
@@ -388,7 +391,10 @@ private fun ProductCatalogCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item.channels.forEach { channel ->
-                    ChannelBadge(channel = channel)
+                    ChannelBadge(
+                        channel = channel,
+                        iconUrl = channelIconUrls[channel],
+                    )
                 }
             }
         }
@@ -398,7 +404,7 @@ private fun ProductCatalogCard(
 @Composable
 private fun ProductDetailSheetContent(
     item: ProductDisplayItem,
-    dataSourceText: String,
+    catalogSnapshot: CatalogSnapshot,
 ) {
     val product = item.product
     LazyColumn(
@@ -493,33 +499,40 @@ private fun ProductDetailSheetContent(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Row(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ChannelIconAvatar(
+                        channel = channel,
+                        iconUrl = catalogSnapshot.getChannelIconUrl(channel),
+                        size = 36.dp,
+                        cornerRadius = 9.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        ChannelBadge(channel = channel)
                         Text(
                             text = channel.displayName,
                             style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                        Text(
+                            text = channel.outOfStockGuidance,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Text(
-                        text = channel.outOfStockGuidance,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
 
         item {
             DataSourceFooterCard(
-                dataSourceText = dataSourceText,
+                dataSourceText = catalogSnapshot.dataSourceText,
                 extraNote = "${OfficialCatalog.IMAGE_ATTRIBUTION_TEXT}；實際供應與包裝以門市現場為準。",
             )
         }

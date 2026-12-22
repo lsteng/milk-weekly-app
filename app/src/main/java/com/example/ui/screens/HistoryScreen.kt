@@ -40,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.catalog.CatalogSnapshot
+import com.example.data.catalog.OfficialCatalogParser
 import com.example.data.local.RedemptionEntity
 import com.example.data.model.Channel
 import com.example.ui.components.ChannelBadge
@@ -50,6 +52,7 @@ fun HistoryScreen(
     redemptions: List<RedemptionEntity>,
     onDeleteRedemption: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    catalogSnapshot: CatalogSnapshot = OfficialCatalogParser.builtInSnapshot(),
 ) {
     var pendingDelete by remember { mutableStateOf<RedemptionEntity?>(null) }
 
@@ -145,6 +148,7 @@ fun HistoryScreen(
                 items(records, key = { it.id }) { record ->
                     HistoryRecordCard(
                         record = record,
+                        channelIconUrls = catalogSnapshot.channelIconUrls,
                         onDeleteClick = { pendingDelete = record },
                     )
                 }
@@ -184,6 +188,7 @@ fun HistoryScreen(
 @Composable
 private fun HistoryRecordCard(
     record: RedemptionEntity,
+    channelIconUrls: Map<Channel, String>,
     onDeleteClick: () -> Unit,
 ) {
     val channel = Channel.fromId(record.channelId)
@@ -216,7 +221,10 @@ private fun HistoryRecordCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (channel != null) {
-                        ChannelBadge(channel = channel)
+                        ChannelBadge(
+                            channel = channel,
+                            iconUrl = channelIconUrls[channel],
+                        )
                     }
                 }
                 Text(

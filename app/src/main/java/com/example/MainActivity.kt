@@ -246,6 +246,7 @@ fun MilkWeeklyApp(
                         MainTab.HISTORY -> HistoryScreen(
                             redemptions = redemptions,
                             onDeleteRedemption = viewModel::deleteRedemption,
+                            catalogSnapshot = catalogSnapshot,
                             modifier = contentModifier,
                         )
 

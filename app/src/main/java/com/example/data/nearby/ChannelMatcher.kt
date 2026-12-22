@@ -7,6 +7,20 @@ import com.example.data.model.Channel
  * 臺北市鮮奶週報七大合作通路，未符合七大通路者回傳 null。
  */
 object ChannelMatcher {
+    private fun normalize(raw: String): String = raw
+        .replace('\u3000', ' ')
+        .replace('－', '-')
+        .replace('—', '-')
+        .replace('–', '-')
+        .trim()
+        .lowercase()
+
+    fun matchName(rawName: String?): Channel? {
+        val cleaned = rawName?.trim().orEmpty()
+        if (cleaned.isEmpty()) return null
+        return match(mapOf("name" to cleaned))
+    }
+
     fun match(tags: Map<String, String>): Channel? {
         val candidates = listOfNotNull(
             tags["brand"],
@@ -19,7 +33,7 @@ object ChannelMatcher {
             tags["name:en"],
             tags["operator"],
             tags["short_name"],
-        ).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        ).map { normalize(it) }.filter { it.isNotEmpty() }
 
         if (candidates.isEmpty()) return null
         val joined = candidates.joinToString(" | ")
