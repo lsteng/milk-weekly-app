@@ -1,6 +1,6 @@
 # 鮮奶週報（milk-weekly-app）
 
-一款專為臺北市「鮮奶週報－生生喝鮮奶」計畫打造的 Android 民間開源輔助工具，使用 Kotlin、Jetpack Compose 與 Material 3 開發。全程免登入、不需 API Key、不上傳個人資料，所有孩子與兌換紀錄皆儲存於本機裝置。
+一款專為臺北市「鮮奶週報－生生喝鮮奶」計畫打造的 Android 民間開源輔助工具，使用 Kotlin、Jetpack Compose 與 Material 3 開發。全程免登入、不含廣告，所有孩子與兌換紀錄皆儲存於本機裝置（另整合 Firebase Analytics 與 Crashlytics 作為基本使用統計與當機診斷，詳見 [PRIVACY.md](PRIVACY.md)）。
 
 [Google Play 下載](https://play.google.com/store/apps/details?id=com.milkweekly.app) · [作品入口](https://lsteng.github.io/) · [MIT License](LICENSE)
 
@@ -88,6 +88,11 @@
 - 所有對 OSM 服務的請求皆依規範帶入識別用 `User-Agent` 標頭，技術錯誤細節僅寫入 Logcat，UI 保持簡潔提示並提供重試按鈕。
 - 門市地址僅由 OpenStreetMap 真實地址欄位組合；若 OSM 資料中未填寫地址，App 會誠實顯示「地址未提供」與經緯度座標，絕不編造地址。
 - 地圖資料版權歸屬 © OpenStreetMap contributors（ODbL）。
+
+## 使用分析與當機回報（Firebase）
+
+- 本 App 整合 **Firebase Analytics**（僅啟用 SDK 預設統計，未埋設自訂事件）與 **Firebase Crashlytics**（閃退與異常診斷），協助掌握 App 穩定度與排除問題。
+- 啟動時會以裝置 `Settings.Secure.ANDROID_ID` 呼叫 `setUserId` 設定診斷用識別碼；孩子名單、兌換紀錄等本機資料均不會上傳。詳細說明請見 [PRIVACY.md](PRIVACY.md)。
 
 ## 開源授權
 

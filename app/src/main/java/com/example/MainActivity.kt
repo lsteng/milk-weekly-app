@@ -1,7 +1,9 @@
 package com.example
 
+import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -61,10 +63,23 @@ import com.example.ui.screens.ProductsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WeeklyScreen
 import com.example.ui.theme.MilkWeeklyTheme
+import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 class MainActivity : ComponentActivity() {
+    @SuppressLint("HardwareIds")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                ?.takeIf { it.isNotBlank() }
+            val analytics = FirebaseAnalytics.getInstance(this)
+            val crashlytics = FirebaseCrashlytics.getInstance()
+            if (androidId != null) {
+                analytics.setUserId(androidId)
+                crashlytics.setUserId(androidId)
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 AndroidColor.TRANSPARENT,
