@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
@@ -80,6 +81,7 @@ import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.ProductThumbnail
 import com.example.ui.components.formatTaipeiQueryTime
 import com.example.ui.components.openChannelAppOrWebsite
+import com.example.ui.components.openStoreMapNavigation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,9 +151,9 @@ fun NearbyScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         val infoText = if (experimentalInventoryEnabled) {
-                            "門市位置來自 OpenStreetMap（Overpass / Photon / Nominatim，結果快取 10 分鐘）。點選門市可查看官方品項與即時庫存狀態；若通路無公開免登入介面或查詢異常，將自動降級為「庫存請至通路 App 查詢」。"
+                            "門市位置來自 OpenStreetMap（Overpass / Photon / Nominatim，結果快取 10 分鐘）。點選門市卡片即可開啟地圖導航；點選「查看商品」可檢視官方品項與庫存狀態。"
                         } else {
-                            "已於「設定」關閉即時庫存查詢（實驗性），所有門市一律顯示「庫存請至通路 App 查詢」且不發送庫存請求。"
+                            "已於「設定」關閉即時庫存查詢（實驗性），點選門市卡片仍可直接開啟地圖導航；所有門市庫存一律顯示「庫存請至通路 App 查詢」。"
                         }
                         Text(
                             text = infoText,
@@ -470,8 +472,8 @@ fun NearbyScreen(
                             store = store,
                             channelIconUrl = channelIconUrl,
                             inventoryStatus = inventoryStatus,
-                            onClick = { onStoreClicked(store) },
-                            onOpenChannelApp = { openChannelAppOrWebsite(context, store.channel) },
+                            onNavigateClick = { openStoreMapNavigation(context, store) },
+                            onViewDetailsClick = { onStoreClicked(store) },
                         )
                     }
                 }
@@ -500,6 +502,7 @@ fun NearbyScreen(
                 catalogSnapshot = catalogSnapshot,
                 experimentalInventoryEnabled = experimentalInventoryEnabled,
                 onRefreshInventory = onRefreshSelectedStoreInventory,
+                onNavigateToStore = { openStoreMapNavigation(context, detail.store) },
                 onOpenChannelAppOrWebsite = { openChannelAppOrWebsite(context, detail.store.channel) },
             )
         }
@@ -563,20 +566,16 @@ private fun NearbyStoreCard(
     store: NearbyStore,
     channelIconUrl: String?,
     inventoryStatus: StoreInventoryStatus,
-    onClick: () -> Unit,
-    onOpenChannelApp: () -> Unit,
+    onNavigateClick: () -> Unit,
+    onViewDetailsClick: () -> Unit,
 ) {
-    val isDegradedOrUnknown = inventoryStatus is StoreInventoryStatus.Degraded ||
-        inventoryStatus is StoreInventoryStatus.Idle ||
-        (inventoryStatus is StoreInventoryStatus.Loaded && inventoryStatus.summary == StoreStockSummary.UNKNOWN)
-
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = onNavigateClick)
             .testTag("nearby_store_${store.id}"),
     ) {
         Column(
@@ -661,48 +660,32 @@ private fun NearbyStoreCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isDegradedOrUnknown) {
-                    Text(
-                        text = InventoryResult.DEFAULT_FALLBACK_MESSAGE,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Directions,
+                        contentDescription = "開啟地圖導航",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
                     )
-                } else if (inventoryStatus is StoreInventoryStatus.Loaded) {
                     Text(
-                        text = "查詢時間 ${formatTaipeiQueryTime(inventoryStatus.fetchedAtMillis)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = "查詢中…",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (isDegradedOrUnknown && store.channel.hasStockCheckEntry) {
-                    TextButton(
-                        onClick = onOpenChannelApp,
-                        modifier = Modifier.testTag("card_open_channel_app_${store.id}"),
-                    ) {
-                        Text(
-                            text = "開啟通路 App",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = stringResource(R.string.cd_open_external),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "查看官方商品 ›",
+                        text = "點選開啟地圖導航",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                TextButton(
+                    onClick = onViewDetailsClick,
+                    modifier = Modifier.testTag("card_view_store_detail_${store.id}"),
+                ) {
+                    Text(
+                        text = "查看商品與庫存 ›",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -716,6 +699,7 @@ private fun StoreDetailSheetContent(
     catalogSnapshot: CatalogSnapshot,
     experimentalInventoryEnabled: Boolean,
     onRefreshInventory: () -> Unit,
+    onNavigateToStore: () -> Unit,
     onOpenChannelAppOrWebsite: () -> Unit,
 ) {
     val store = detail.store
@@ -795,6 +779,21 @@ private fun StoreDetailSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                FilledTonalButton(
+                    onClick = onNavigateToStore,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("store_detail_navigate_button"),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("開啟地圖導航至門市")
                 }
             }
         }

@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -65,6 +67,7 @@ import com.example.data.catalog.OfficialCatalog
 import com.example.data.catalog.OfficialCatalogParser
 import com.example.data.local.ChildEntity
 import com.example.data.model.Channel
+import com.example.data.model.NearbyStore
 import com.example.data.model.OfficialProduct
 import com.example.util.TaipeiDateUtil
 import com.example.util.WeekWindow
@@ -85,6 +88,44 @@ fun openExternalUrlSafely(context: Context, url: String) {
             Toast.LENGTH_LONG,
         ).show()
     }
+}
+
+/**
+ * 開啟地圖導航至指定門市（帶名稱與座標）：
+ * 1. 優先透過 geo: Intent 開啟 Google Maps 或系統地圖 App
+ * 2. 若無安裝支援 geo: 的地圖 App，自動退回 Google Maps 網頁連結
+ */
+fun openStoreMapNavigation(context: Context, store: NearbyStore) {
+    val lat = store.latitude
+    val lon = store.longitude
+    val encodedLabel = Uri.encode(store.name)
+    val geoUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon($encodedLabel)")
+
+    val mapsPackageIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        setPackage("com.google.android.apps.maps")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        if (mapsPackageIntent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(mapsPackageIntent)
+            return
+        }
+    } catch (_: Exception) {
+        // Fall through to generic geo intent
+    }
+
+    val genericGeoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(genericGeoIntent)
+        return
+    } catch (_: Exception) {
+        // Fall through to browser Google Maps URL
+    }
+
+    val webMapsUrl = "https://www.google.com/maps/search/?api=1&query=$lat,$lon"
+    openExternalUrlSafely(context, webMapsUrl)
 }
 
 /**
@@ -225,11 +266,14 @@ fun ChannelIconAvatar(
 ) {
     val context = LocalContext.current
     val effectiveUrl = iconUrl?.takeIf { it.isNotBlank() }
+    val accessibleName = channel?.displayName ?: fallbackLabel.ifBlank { "合作通路" }
+    val innerPadding = if (size <= 32.dp) 2.5.dp else 4.dp
 
     if (effectiveUrl == null) {
         ChannelTextFallbackTile(
             channel = channel,
             label = fallbackLabel,
+            accessibleName = accessibleName,
             size = size,
             cornerRadius = cornerRadius,
             modifier = modifier,
@@ -245,12 +289,13 @@ fun ChannelIconAvatar(
         }
         SubcomposeAsyncImage(
             model = request,
-            contentDescription = channel?.displayName ?: fallbackLabel,
+            contentDescription = accessibleName,
             modifier = modifier.size(size),
             loading = {
                 ChannelTextFallbackTile(
                     channel = channel,
                     label = fallbackLabel,
+                    accessibleName = accessibleName,
                     size = size,
                     cornerRadius = cornerRadius,
                 )
@@ -259,6 +304,7 @@ fun ChannelIconAvatar(
                 ChannelTextFallbackTile(
                     channel = channel,
                     label = fallbackLabel,
+                    accessibleName = accessibleName,
                     size = size,
                     cornerRadius = cornerRadius,
                 )
@@ -272,11 +318,11 @@ fun ChannelIconAvatar(
                 ) {
                     Image(
                         painter = state.painter,
-                        contentDescription = channel?.displayName ?: fallbackLabel,
+                        contentDescription = accessibleName,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(4.dp),
+                            .padding(innerPadding),
                     )
                 }
             },
@@ -288,6 +334,7 @@ fun ChannelIconAvatar(
 private fun ChannelTextFallbackTile(
     channel: Channel?,
     label: String,
+    accessibleName: String,
     size: Dp,
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
@@ -301,7 +348,9 @@ private fun ChannelTextFallbackTile(
         color = bg,
         shape = RoundedCornerShape(cornerRadius),
         border = BorderStroke(1.dp, fg.copy(alpha = 0.22f)),
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = accessibleName },
     ) {
         Box(
             contentAlignment = Alignment.Center,

@@ -55,7 +55,6 @@ import com.example.data.catalog.OfficialCatalog
 import com.example.data.model.Channel
 import com.example.data.model.OfficialProduct
 import com.example.ui.ProductsUiState
-import com.example.ui.components.ChannelBadge
 import com.example.ui.components.ChannelIconAvatar
 import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.ProductThumbnail
@@ -387,13 +386,16 @@ private fun ProductCatalogCard(
             }
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item.channels.forEach { channel ->
-                    ChannelBadge(
+                    ChannelIconAvatar(
                         channel = channel,
                         iconUrl = channelIconUrls[channel],
+                        size = 30.dp,
+                        cornerRadius = 8.dp,
+                        modifier = Modifier.testTag("product_channel_icon_${product.id}_${channel.id}"),
                     )
                 }
             }

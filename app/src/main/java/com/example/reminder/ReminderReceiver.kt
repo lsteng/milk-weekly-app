@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.catalog.OfficialPromotionSyncRepository
 import com.example.data.local.AppPreferencesRepository
 import com.example.data.local.MilkWeeklyDatabase
 import com.example.util.TaipeiDateUtil
@@ -26,13 +27,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (!prefs.reminder.enabled) return@launch
 
                 val weekWindow = TaipeiDateUtil.currentWeekWindow()
-                val bonusActive = prefs.bonusWeek.enabled &&
-                    TaipeiDateUtil.isBonusActiveForWeek(
-                        weekWindow,
-                        prefs.bonusWeek.startDateIso,
-                        prefs.bonusWeek.endDateIso,
-                    )
-                val weeklyQuota = if (bonusActive) prefs.bonusWeek.bottlesPerWeek else 1
+                val promotionSnapshot = OfficialPromotionSyncRepository(appContext).loadCachedOrEmpty()
+                val weeklyQuota = promotionSnapshot.weeklyQuotaForWeek(weekWindow)
 
                 val db = MilkWeeklyDatabase.getInstance(appContext)
                 val children = db.childDao().getAllChildrenOnce()
@@ -59,10 +55,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     val contentText = "本週（${weekWindow.displayRange}）尚有 $namesText 尚未完成兌換，請於週日 23:59 前持數位卡證至七大通路兌換。"
 
                     val notification = NotificationCompat.Builder(appContext, ReminderScheduler.CHANNEL_ID)
-                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setSmallIcon(R.drawable.ic_stat_milk_bottle)
                         .setContentTitle("鮮奶週報兌換提醒")
                         .setContentText(contentText)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+                        .setSound(ReminderScheduler.getNotificationSoundUri(appContext))
                         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                         .setAutoCancel(true)
                         .setContentIntent(contentPendingIntent)
@@ -89,6 +86,44 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
+class PromotionCheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val appContext = context.applicationContext
+                val prefsRepo = AppPreferencesRepository(appContext)
+                val prefs = prefsRepo.getPreferencesOnce()
+                if (!prefs.promotionAutoReminderEnabled) return@launch
+
+                val promoRepo = OfficialPromotionSyncRepository(appContext)
+                val currentSnapshot = promoRepo.loadCachedOrEmpty()
+                val outcome = promoRepo.syncFromOfficialSite(currentSnapshot)
+                val latestSnapshot = when (outcome) {
+                    is com.example.data.catalog.PromotionSyncOutcome.Updated -> outcome.snapshot
+                    is com.example.data.catalog.PromotionSyncOutcome.FallbackRetained -> outcome.snapshot
+                }
+
+                val weekWindow = TaipeiDateUtil.currentWeekWindow()
+                val alert = latestSnapshot.pendingPromotionAlertForWeek(
+                    weekWindow = weekWindow,
+                    lastNotifiedKey = prefs.lastNotifiedPromotionKey,
+                )
+                if (alert != null) {
+                    val posted = ReminderScheduler.postPromotionAlertNotification(appContext, alert)
+                    if (posted) {
+                        prefsRepo.updateLastNotifiedPromotionKey(alert.dedupeKey)
+                    }
+                }
+
+                ReminderScheduler.scheduleNextDailyPromotionCheck(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
@@ -98,6 +133,7 @@ class BootReceiver : BroadcastReceiver() {
                 val appContext = context.applicationContext
                 val prefs = AppPreferencesRepository(appContext).getPreferencesOnce()
                 ReminderScheduler.syncSchedule(appContext, prefs.reminder)
+                ReminderScheduler.syncPromotionAutoCheck(appContext, prefs.promotionAutoReminderEnabled)
             } finally {
                 pendingResult.finish()
             }

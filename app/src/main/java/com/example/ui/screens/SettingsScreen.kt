@@ -24,13 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -47,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,9 +53,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,14 +68,13 @@ import com.example.R
 import com.example.data.catalog.CatalogSnapshot
 import com.example.data.catalog.OfficialCatalog
 import com.example.data.local.AppPreferences
-import com.example.data.local.BonusWeekConfig
 import com.example.data.local.ChildEntity
 import com.example.data.local.ReminderConfig
 import com.example.reminder.ReminderScheduler
+import com.example.ui.PromotionUiState
 import com.example.ui.components.ChildEditorDialog
 import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.openExternalUrlSafely
-import com.example.util.TaipeiDateUtil
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,8 +82,9 @@ fun SettingsScreen(
     preferences: AppPreferences,
     children: List<ChildEntity>,
     catalogSnapshot: CatalogSnapshot,
+    promotionUiState: PromotionUiState,
+    onUpdatePromotionAutoReminderEnabled: (Boolean) -> Unit,
     onUpdateReminder: (ReminderConfig) -> Unit,
-    onUpdateBonusWeek: (BonusWeekConfig) -> Unit,
     onUpdateExperimentalInventoryEnabled: (Boolean) -> Unit,
     onAddChild: (name: String, note: String) -> Unit,
     onUpdateChild: (child: ChildEntity, name: String, note: String) -> Unit,
@@ -101,29 +96,13 @@ fun SettingsScreen(
     // 提醒時間對話框狀態
     var showTimePickerDialog by remember { mutableStateOf(false) }
 
-    // 加碼週表單狀態
-    var bonusEnabled by remember { mutableStateOf(preferences.bonusWeek.enabled) }
-    var bonusTitle by remember { mutableStateOf(preferences.bonusWeek.title) }
-    var bonusStart by remember { mutableStateOf(preferences.bonusWeek.startDateIso) }
-    var bonusEnd by remember { mutableStateOf(preferences.bonusWeek.endDateIso) }
-    var bonusBottles by remember { mutableIntStateOf(preferences.bonusWeek.bottlesPerWeek) }
-    var bonusValidationError by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(preferences.bonusWeek) {
-        bonusEnabled = preferences.bonusWeek.enabled
-        bonusTitle = preferences.bonusWeek.title
-        bonusStart = preferences.bonusWeek.startDateIso
-        bonusEnd = preferences.bonusWeek.endDateIso
-        bonusBottles = preferences.bonusWeek.bottlesPerWeek
-    }
-
     // 孩子管理 BottomSheet 狀態
     var showChildrenManager by remember { mutableStateOf(false) }
     var showAddChildDialog by remember { mutableStateOf(false) }
     var editingChild by remember { mutableStateOf<ChildEntity?>(null) }
     var deletingChild by remember { mutableStateOf<ChildEntity?>(null) }
 
-    // 通知權限（Android 13+）
+    // 通知權限（Android 13+）：週末提醒
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -135,6 +114,23 @@ fun SettingsScreen(
             Toast.makeText(
                 context,
                 "未授予通知權限，無法發送本地提醒。您可稍後於系統設定開啟通知權限。",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    // 通知權限（Android 13+）：官網加碼週自動提醒
+    val promotionNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onUpdatePromotionAutoReminderEnabled(true)
+            Toast.makeText(context, "已開啟官網加碼週與活動自動通知", Toast.LENGTH_SHORT).show()
+        } else {
+            onUpdatePromotionAutoReminderEnabled(false)
+            Toast.makeText(
+                context,
+                "未授予通知權限，無法自動發送加碼活動通知。您可稍後於系統設定開啟通知權限。",
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -271,14 +267,21 @@ fun SettingsScreen(
                         Text("變更時間")
                     }
                 }
+
+                Text(
+                    text = "通知音效來源：臺北市鮮奶週報官方網站（milk.tp.edu.tw/mp3/index.mp3），版權歸屬臺北市政府教育局。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        // 3. 加碼週設定
+        // 3. 優惠活動／加碼週自動提醒（僅留單一開關，其餘由 App 自動查詢官網並排程通知）
         item(key = "settings_bonus_week") {
+            val promo = promotionUiState.snapshot
             SettingsCard(
                 icon = Icons.Default.AutoAwesome,
-                title = "加碼週設定",
+                title = "優惠活動／加碼週自動提醒",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -287,176 +290,101 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "啟用加碼週提醒與額度",
+                            text = "自動偵測官網加碼週並通知",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "活動期間內首頁將顯示加碼提示，每位孩子可記錄至設定瓶數。",
+                            text = "開啟後 App 將於啟動及每日背景自動查詢官網公告，偵測到加碼週或最新活動時主動發送通知，無需手動設定或操作。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(
-                        checked = bonusEnabled,
-                        onCheckedChange = { checked ->
-                            bonusEnabled = checked
-                            if (checked && bonusStart.isBlank() && bonusEnd.isBlank()) {
-                                val week = TaipeiDateUtil.currentWeekWindow()
-                                bonusStart = week.weekStartIso
-                                bonusEnd = week.weekEndIso
-                            }
-                            if (!checked) {
-                                bonusValidationError = null
-                                onUpdateBonusWeek(
-                                    BonusWeekConfig(
-                                        enabled = false,
-                                        title = bonusTitle,
-                                        startDateIso = bonusStart,
-                                        endDateIso = bonusEnd,
-                                        bottlesPerWeek = bonusBottles,
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("bonus_enable_switch"),
-                    )
-                }
-
-                OutlinedTextField(
-                    value = bonusTitle,
-                    onValueChange = { bonusTitle = it },
-                    label = { Text("活動名稱") },
-                    placeholder = { Text("例如：兒童節加碼週") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("bonus_title_input"),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = bonusStart,
-                        onValueChange = { bonusStart = it },
-                        label = { Text("開始日期") },
-                        placeholder = { Text("YYYY-MM-DD") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bonus_start_input"),
-                    )
-                    OutlinedTextField(
-                        value = bonusEnd,
-                        onValueChange = { bonusEnd = it },
-                        label = { Text("結束日期") },
-                        placeholder = { Text("YYYY-MM-DD") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bonus_end_input"),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "每週可兌換瓶數",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { if (bonusBottles > 1) bonusBottles-- },
-                            modifier = Modifier.testTag("bonus_bottles_minus"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Remove,
-                                contentDescription = "減少每週瓶數",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Text(
-                            text = "$bonusBottles 瓶",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
-                        IconButton(
-                            onClick = { if (bonusBottles < 7) bonusBottles++ },
-                            modifier = Modifier.testTag("bonus_bottles_plus"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "增加每週瓶數",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-
-                bonusValidationError?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val week = TaipeiDateUtil.currentWeekWindow()
-                            bonusStart = week.weekStartIso
-                            bonusEnd = week.weekEndIso
-                            bonusValidationError = null
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("填入本週日期")
-                    }
-                    Button(
-                        onClick = {
-                            if (bonusEnabled) {
-                                val startCal = TaipeiDateUtil.parseIsoDate(bonusStart.trim())
-                                val endCal = TaipeiDateUtil.parseIsoDate(bonusEnd.trim())
-                                when {
-                                    startCal == null || endCal == null -> {
-                                        bonusValidationError = "日期格式請填寫為 YYYY-MM-DD（例如：2026-12-21）。"
-                                        return@Button
-                                    }
-                                    endCal.before(startCal) -> {
-                                        bonusValidationError = "結束日期不可早於開始日期。"
-                                        return@Button
-                                    }
+                        checked = preferences.promotionAutoReminderEnabled,
+                        onCheckedChange = { wantEnable ->
+                            if (!wantEnable) {
+                                onUpdatePromotionAutoReminderEnabled(false)
+                                Toast.makeText(context, "已關閉官網加碼週自動通知", Toast.LENGTH_SHORT).show()
+                            } else {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !ReminderScheduler.hasNotificationPermission(context)
+                                ) {
+                                    promotionNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onUpdatePromotionAutoReminderEnabled(true)
+                                    Toast.makeText(context, "已開啟官網加碼週與活動自動通知", Toast.LENGTH_SHORT).show()
                                 }
                             }
-                            bonusValidationError = null
-                            onUpdateBonusWeek(
-                                BonusWeekConfig(
-                                    enabled = bonusEnabled,
-                                    title = bonusTitle.trim(),
-                                    startDateIso = bonusStart.trim(),
-                                    endDateIso = bonusEnd.trim(),
-                                    bottlesPerWeek = bonusBottles,
-                                ),
-                            )
-                            Toast.makeText(context, "已儲存加碼週設定", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bonus_save_button"),
-                    ) {
-                        Text("儲存設定")
+                        modifier = Modifier.testTag("promotion_auto_reminder_switch"),
+                    )
+                }
+
+                if (promo.hasEverChecked) {
+                    val highlight = promo.recentPromotionAnnouncements.firstOrNull() ?: promo.latestAnnouncement
+                    val autoStatusText = buildString {
+                        append("上次自動同步：${promo.checkedDateLabel}")
+                        if (highlight != null) {
+                            append("・最新相關公告（${highlight.publishDateIso}）：${highlight.title}")
+                        }
                     }
+                    Text(
+                        text = autoStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("official_promotion_status_text"),
+                    )
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("promotion_historical_reference_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "歷年常見活動類型參考（非現行活動）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "• 世界乳品日／世界學校乳品日加碼：曾於 2026 年 5 月世界乳品日、9/30 世界學校乳品日當週加發 1 瓶（當週 2 瓶）。\n" +
+                                "• 寒暑假續領：2.0 起全年無休，曾開放 2026 年 6 月畢業生持原卡續領至 8/30。\n" +
+                                "• 抽獎與學習任務：如「週週喝、月月抽」、2.0 抽獎三重奏（月月抽、達標／百萬人次、全勤獎）、酷AI課程包自主學習。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "※ 以上僅為歷年活動紀錄參考，不代表現行活動；實際加碼週、資格與辦法均以官網公告為準。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = { openExternalUrlSafely(context, OfficialCatalog.OFFICIAL_ANNOUNCEMENTS_URL) },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("official_promotion_source_link"),
+                ) {
+                    Text(
+                        text = "資料來源：臺北市鮮奶週報官網公告（milk.tp.edu.tw）",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = stringResource(R.string.cd_open_external),
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
             }
         }
@@ -502,11 +430,11 @@ fun SettingsScreen(
             }
         }
 
-        // 4. 政策簡介與官方網站
+        // 4. 臺北市政策簡介與官方網站
         item(key = "settings_policy") {
             SettingsCard(
                 icon = Icons.Default.Info,
-                title = "政策簡介與官方網站",
+                title = "臺北市鮮奶週報・政策簡介",
             ) {
                 Text(
                     text = "臺北市「鮮奶週報－生生喝鮮奶」提供符合資格之學童，每週一 00:00 至週日 23:59 憑數位卡證至 7-ELEVEN、OK、全家、全聯福利中心、美廉社Simple Mart、樂家康超市及萊爾富全台門市兌換 1 瓶鮮乳或豆漿（實際資格、加碼週與品項調整均以官方公告為準）。",
@@ -524,7 +452,7 @@ fun SettingsScreen(
                             .weight(1f)
                             .testTag("open_official_home_button"),
                     ) {
-                        Text("官方網站")
+                        Text("北市官網")
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -555,67 +483,108 @@ fun SettingsScreen(
             }
         }
 
-        // 5. 非官方聲明與開源資訊
-        item(key = "settings_disclaimer_opensource") {
+        // 5. 新北市鮮奶幸福週介紹說明（雙北用戶參考）
+        item(key = "settings_ntpc_milk_week") {
             SettingsCard(
-                icon = Icons.Default.Code,
-                title = "非官方聲明與開源資訊",
+                icon = Icons.Default.LocationCity,
+                title = "新北市「鮮奶幸福週－生生喝鮮乳」",
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.unofficial_disclaimer),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-
                 Text(
-                    text = "GitHub：https://github.com/lsteng/milk-weekly-app",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "本開源專案採用 MIT 授權，歡迎檢視原始碼或回報問題。",
+                    text = "• 補助對象：滿 2 歲至 15 歲學齡（小學、國中應屆畢業當年 7 月 31 日止），學籍或戶籍在新北市之學幼童。\n" +
+                        "• 使用卡證：學前階段（滿 2 歲至入學前）持「新北幸福卡」、小學階段（滿 6 至 12 歲學齡）持「新北兒童卡」、國中階段（滿 12 至 15 歲學齡）持「數位學生證」。\n" +
+                        "• 兌領內容與週期：每週一 00:00 至週日 23:59 靠卡感應兌領 1 瓶指定乳品（鮮乳、豆漿，或全聯門市優酪乳），全年 52 週寒暑假不中斷；當週未兌領不累積至次週。\n" +
+                        "• 合作通路：超商（7-ELEVEN、全家、萊爾富、OK）及超市（全聯、美廉社、樂家康部分超市）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
-                    onClick = { openExternalUrlSafely(context, "https://github.com/lsteng/milk-weekly-app") },
-                    modifier = Modifier.testTag("open_github_home_button"),
+
+                Text(
+                    text = "資料來源：新北市政府福利補助自己查（主辦：新北市教育局衛生保健及環境教育科，電話 (02)2960-3456 分機 2780）。實際資格、卡證申辦、通路與品項均以新北市官方公告為準。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("開啟 GitHub 專案頁")
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = stringResource(R.string.cd_open_external),
-                        modifier = Modifier.size(15.dp),
-                    )
+                    OutlinedButton(
+                        onClick = { openExternalUrlSafely(context, OfficialCatalog.NTPC_WELFARE_MILK_URL) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_ntpc_welfare_button"),
+                    ) {
+                        Text("新北福利專頁")
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = stringResource(R.string.cd_open_external),
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { openExternalUrlSafely(context, OfficialCatalog.NTPC_MILK_HOME_URL) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_ntpc_milk_home_button"),
+                    ) {
+                        Text("鮮奶幸福週網站")
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = stringResource(R.string.cd_open_external),
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }
 
-        // 6. 隱私權說明
-        item(key = "settings_privacy") {
-            SettingsCard(
-                icon = Icons.Default.PrivacyTip,
-                title = "隱私權說明",
+        // 6. 精簡單行連結（非官方聲明、隱私權政策、GitHub 開源）
+        item(key = "settings_compact_legal_links") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .testTag("settings_legal_links_row"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "• 不需登入帳號，不含廣告 SDK。\n" +
-                        "• 孩子名單、本週兌換狀態、歷史紀錄與提醒設定全數儲存在本機裝置，不會上傳至任何伺服器。\n" +
-                        "• 本 App 使用 Google Firebase Analytics（僅啟用預設基本統計，未埋設自訂事件）與 Firebase Crashlytics（當機回報）以改善穩定性，並以裝置 Android ID 設定診斷用識別碼（詳見 PRIVACY.md）。\n" +
-                        "• 定位權限僅於您主動點選「目前定位」時在裝置端讀取，不會在背景追蹤或留存於伺服器。\n" +
-                        "• 使用「附近門市」功能時，僅會將您查詢的地點文字或當次查詢座標傳送至第三方 OpenStreetMap 公開服務（Overpass / Photon / Nominatim）以取得附近門市資訊。\n" +
-                        "• App 啟動超過 24 小時或您手動點選「更新資料」時，會向臺北市鮮奶週報官方網站（milk.tp.edu.tw）唯讀抓取最新公開通路商品清單與官方商品圖，不傳送任何個人資料。",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "民間開源非官方",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = "・",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                TextButton(
+                    onClick = { openExternalUrlSafely(context, OfficialCatalog.PRIVACY_POLICY_URL) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("open_privacy_policy_link"),
+                ) {
+                    Text(
+                        text = "隱私權政策",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Text(
+                    text = "・",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                TextButton(
+                    onClick = { openExternalUrlSafely(context, OfficialCatalog.GITHUB_REPO_URL) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("open_github_home_button"),
+                ) {
+                    Text(
+                        text = "GitHub 開源",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
         }
 

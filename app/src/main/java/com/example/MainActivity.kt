@@ -125,6 +125,7 @@ fun MilkWeeklyApp(
     val children by viewModel.children.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val catalogSnapshot by viewModel.catalogSnapshot.collectAsStateWithLifecycle()
+    val promotionUiState by viewModel.promotionUiState.collectAsStateWithLifecycle()
 
     // 每次回到前景時更新臺北本週日期區間
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -269,8 +270,9 @@ fun MilkWeeklyApp(
                             preferences = preferences,
                             children = children,
                             catalogSnapshot = catalogSnapshot,
+                            promotionUiState = promotionUiState,
+                            onUpdatePromotionAutoReminderEnabled = viewModel::updatePromotionAutoReminderEnabled,
                             onUpdateReminder = viewModel::updateReminder,
-                            onUpdateBonusWeek = viewModel::updateBonusWeek,
                             onUpdateExperimentalInventoryEnabled = viewModel::updateExperimentalInventoryEnabled,
                             onAddChild = viewModel::addChild,
                             onUpdateChild = viewModel::updateChild,

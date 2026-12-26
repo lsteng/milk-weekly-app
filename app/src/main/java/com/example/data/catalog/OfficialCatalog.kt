@@ -12,8 +12,15 @@ import com.example.data.model.ProductType
  */
 object OfficialCatalog {
     const val OFFICIAL_HOME_URL = "https://milk.tp.edu.tw/"
+    const val OFFICIAL_ANNOUNCEMENTS_URL = "https://milk.tp.edu.tw/page2.html"
+    const val OFFICIAL_ANNOUNCEMENTS_API_URL = "https://milk.tp.edu.tw/api/announcements"
     const val OFFICIAL_PRODUCTS_URL = "https://milk.tp.edu.tw/page3.html"
     const val OFFICIAL_CHANNEL_DATA_API_URL = "https://milk.tp.edu.tw/api/channel-data"
+    const val NTPC_WELFARE_MILK_URL =
+        "https://welfare.ntpc.gov.tw/viewService/show/268437687?actionName=list6&fromOpa=1"
+    const val NTPC_MILK_HOME_URL = "https://milk.ntpc.edu.tw/"
+    const val PRIVACY_POLICY_URL = "https://github.com/lsteng/milk-weekly-app/blob/main/PRIVACY.md"
+    const val GITHUB_REPO_URL = "https://github.com/lsteng/milk-weekly-app"
     const val DATA_UPDATE_DATE = "2026-12-21"
     const val DATA_SOURCE_TEXT = "資料來源：臺北市鮮奶週報官方網站 page3.html，資料更新日期：2026-12-21（內建核對）"
     const val IMAGE_ATTRIBUTION_TEXT = "圖片來源：臺北市鮮奶週報官方網站，僅供辨識"

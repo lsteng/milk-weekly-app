@@ -33,6 +33,8 @@ data class ReminderConfig(
 data class AppPreferences(
     val bonusWeek: BonusWeekConfig = BonusWeekConfig(),
     val reminder: ReminderConfig = ReminderConfig(),
+    val promotionAutoReminderEnabled: Boolean = false,
+    val lastNotifiedPromotionKey: String = "",
     val experimentalInventoryEnabled: Boolean = true,
 )
 
@@ -48,6 +50,9 @@ class AppPreferencesRepository(private val context: Context) {
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+
+        val PROMOTION_AUTO_REMINDER_ENABLED = booleanPreferencesKey("promotion_auto_reminder_enabled")
+        val LAST_NOTIFIED_PROMOTION_KEY = stringPreferencesKey("last_notified_promotion_key")
 
         val EXPERIMENTAL_INVENTORY_ENABLED = booleanPreferencesKey("experimental_inventory_enabled")
     }
@@ -66,6 +71,8 @@ class AppPreferencesRepository(private val context: Context) {
                 hour = (prefs[Keys.REMINDER_HOUR] ?: 18).coerceIn(0, 23),
                 minute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
             ),
+            promotionAutoReminderEnabled = prefs[Keys.PROMOTION_AUTO_REMINDER_ENABLED] ?: false,
+            lastNotifiedPromotionKey = prefs[Keys.LAST_NOTIFIED_PROMOTION_KEY] ?: "",
             experimentalInventoryEnabled = prefs[Keys.EXPERIMENTAL_INVENTORY_ENABLED] ?: true,
         )
     }
@@ -87,6 +94,18 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[Keys.REMINDER_ENABLED] = config.enabled
             prefs[Keys.REMINDER_HOUR] = config.hour.coerceIn(0, 23)
             prefs[Keys.REMINDER_MINUTE] = config.minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun updatePromotionAutoReminderEnabled(enabled: Boolean) {
+        context.milkWeeklyDataStore.edit { prefs ->
+            prefs[Keys.PROMOTION_AUTO_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateLastNotifiedPromotionKey(key: String) {
+        context.milkWeeklyDataStore.edit { prefs ->
+            prefs[Keys.LAST_NOTIFIED_PROMOTION_KEY] = key
         }
     }
 

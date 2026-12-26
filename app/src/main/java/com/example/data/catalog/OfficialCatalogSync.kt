@@ -319,7 +319,7 @@ class OfficialCatalogSyncRepository(
         private const val TAG = "OfficialCatalogSync"
         private const val CACHE_FILE_NAME = "official_catalog_cache.json"
         private const val USER_AGENT =
-            "MilkWeeklyApp/1.2 (Android; com.milkweekly.app; https://github.com/lsteng/milk-weekly-app)"
+            "MilkWeeklyApp/1.4 (Android; com.milkweekly.app; https://github.com/lsteng/milk-weekly-app)"
         const val AUTO_SYNC_INTERVAL_MILLIS = 24L * 60L * 60L * 1000L
     }
 

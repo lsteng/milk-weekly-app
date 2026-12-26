@@ -5,13 +5,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.catalog.CatalogSnapshot
 import com.example.data.catalog.CatalogSyncOutcome
+import com.example.data.catalog.OfficialAnnouncementItem
 import com.example.data.catalog.OfficialCatalogSyncRepository
+import com.example.data.catalog.OfficialPromotionSnapshot
+import com.example.data.catalog.OfficialPromotionSyncRepository
+import com.example.data.catalog.PromotionSyncOutcome
+import com.example.data.catalog.StructuredOfficialBonus
 import com.example.data.inventory.InventoryResult
 import com.example.data.inventory.InventoryService
 import com.example.data.inventory.StoreInventoryStatus
 import com.example.data.local.AppPreferences
 import com.example.data.local.AppPreferencesRepository
-import com.example.data.local.BonusWeekConfig
 import com.example.data.local.ChildEntity
 import com.example.data.local.MilkWeeklyDatabase
 import com.example.data.local.RedemptionEntity
@@ -56,11 +60,18 @@ data class WeeklyUiState(
     val weekWindow: WeekWindow = TaipeiDateUtil.currentWeekWindow(),
     val childStatuses: List<ChildWeeklyStatus> = emptyList(),
     val weeklyQuota: Int = 1,
-    val activeBonusWeek: BonusWeekConfig? = null,
+    val activeStructuredBonus: StructuredOfficialBonus? = null,
+    val recentPromotionNotice: OfficialAnnouncementItem? = null,
 ) {
     val completedChildrenCount: Int get() = childStatuses.count { it.isCompleted }
     val totalChildrenCount: Int get() = childStatuses.size
 }
+
+data class PromotionUiState(
+    val snapshot: OfficialPromotionSnapshot = OfficialPromotionSnapshot.empty(),
+    val isSyncing: Boolean = false,
+    val statusMessage: String? = null,
+)
 
 sealed interface NearbySearchState {
     data object Idle : NearbySearchState
@@ -104,11 +115,17 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
     private val repository = MilkWeeklyRepository(db.childDao(), db.redemptionDao())
     private val preferencesRepository = AppPreferencesRepository(appContext)
     private val catalogSyncRepository = OfficialCatalogSyncRepository(appContext)
+    private val promotionSyncRepository = OfficialPromotionSyncRepository(appContext)
     private val osmRepository = OsmStoreRepository()
     private val inventoryService = InventoryService()
 
     private val _catalogSnapshot = MutableStateFlow(catalogSyncRepository.loadCachedOrBuiltIn())
     val catalogSnapshot: StateFlow<CatalogSnapshot> = _catalogSnapshot.asStateFlow()
+
+    private val _promotionUiState = MutableStateFlow(
+        PromotionUiState(snapshot = promotionSyncRepository.loadCachedOrEmpty()),
+    )
+    val promotionUiState: StateFlow<PromotionUiState> = _promotionUiState.asStateFlow()
 
     private val currentWeekWindow = MutableStateFlow(TaipeiDateUtil.currentWeekWindow())
 
@@ -137,15 +154,16 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         currentWeekWindow,
         repository.children,
         repository.allRedemptions,
-        preferencesRepository.preferencesFlow,
-    ) { week, childList, redemptions, prefs ->
-        val bonusActive = prefs.bonusWeek.enabled &&
-            TaipeiDateUtil.isBonusActiveForWeek(
-                weekWindow = week,
-                startIso = prefs.bonusWeek.startDateIso,
-                endIso = prefs.bonusWeek.endDateIso,
-            )
-        val quota = if (bonusActive) prefs.bonusWeek.bottlesPerWeek else 1
+        _promotionUiState,
+    ) { week, childList, redemptions, promoState ->
+        val promoSnapshot = promoState.snapshot
+        val structuredBonus = promoSnapshot.activeStructuredBonusForWeek(week)
+        val recentNotice = if (structuredBonus == null) {
+            promoSnapshot.recentPromotionNoticeForWeek(week)
+        } else {
+            null
+        }
+        val quota = promoSnapshot.weeklyQuotaForWeek(week)
         val weekRedemptions = redemptions.filter { it.weekStartDate == week.weekStartIso }
 
         val statuses = childList.map { child ->
@@ -159,7 +177,8 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
             weekWindow = week,
             childStatuses = statuses,
             weeklyQuota = quota,
-            activeBonusWeek = if (bonusActive) prefs.bonusWeek else null,
+            activeStructuredBonus = structuredBonus,
+            recentPromotionNotice = recentNotice,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -177,11 +196,20 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val prefs = preferencesRepository.getPreferencesOnce()
             ReminderScheduler.syncSchedule(appContext, prefs.reminder)
+            ReminderScheduler.syncPromotionAutoCheck(appContext, prefs.promotionAutoReminderEnabled)
         }
         viewModelScope.launch {
             val current = _catalogSnapshot.value
             if (catalogSyncRepository.shouldAutoSync(current)) {
                 performCatalogSync(userInitiated = false)
+            }
+        }
+        viewModelScope.launch {
+            val currentPromo = _promotionUiState.value.snapshot
+            if (promotionSyncRepository.shouldAutoSync(currentPromo)) {
+                performPromotionSync()
+            } else {
+                maybeNotifyPendingPromotion(currentPromo)
             }
         }
     }
@@ -194,6 +222,44 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         if (_productsUiState.value.isSyncingCatalog) return
         viewModelScope.launch {
             performCatalogSync(userInitiated = true)
+        }
+    }
+
+    private suspend fun performPromotionSync() {
+        if (_promotionUiState.value.isSyncing) return
+        _promotionUiState.update { it.copy(isSyncing = true) }
+        when (val outcome = promotionSyncRepository.syncFromOfficialSite(_promotionUiState.value.snapshot)) {
+            is PromotionSyncOutcome.Updated -> {
+                _promotionUiState.update {
+                    it.copy(
+                        snapshot = outcome.snapshot,
+                        isSyncing = false,
+                        statusMessage = null,
+                    )
+                }
+                maybeNotifyPendingPromotion(outcome.snapshot)
+            }
+
+            is PromotionSyncOutcome.FallbackRetained -> {
+                _promotionUiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        statusMessage = null,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun maybeNotifyPendingPromotion(snapshot: OfficialPromotionSnapshot) {
+        val prefs = preferencesRepository.getPreferencesOnce()
+        if (!prefs.promotionAutoReminderEnabled) return
+        val alert = snapshot.pendingPromotionAlertForWeek(
+            weekWindow = currentWeekWindow.value,
+            lastNotifiedKey = prefs.lastNotifiedPromotionKey,
+        ) ?: return
+        if (ReminderScheduler.postPromotionAlertNotification(appContext, alert)) {
+            preferencesRepository.updateLastNotifiedPromotionKey(alert.dedupeKey)
         }
     }
 
@@ -525,17 +591,27 @@ class MilkWeeklyViewModel(application: Application) : AndroidViewModel(applicati
         _productsUiState.update { it.copy(searchQuery = query) }
     }
 
-    // --- 設定（加碼週、本地提醒、實驗性即時庫存開關）---
-    fun updateBonusWeek(config: BonusWeekConfig) {
-        viewModelScope.launch {
-            preferencesRepository.updateBonusWeek(config)
-        }
-    }
+    // --- 設定（本地提醒、實驗性即時庫存開關）---
 
     fun updateReminder(config: ReminderConfig) {
         viewModelScope.launch {
             preferencesRepository.updateReminder(config)
             ReminderScheduler.syncSchedule(appContext, config)
+        }
+    }
+
+    fun updatePromotionAutoReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updatePromotionAutoReminderEnabled(enabled)
+            ReminderScheduler.syncPromotionAutoCheck(appContext, enabled)
+            if (enabled) {
+                val current = _promotionUiState.value.snapshot
+                if (promotionSyncRepository.shouldAutoSync(current)) {
+                    performPromotionSync()
+                } else {
+                    maybeNotifyPendingPromotion(current)
+                }
+            }
         }
     }
 

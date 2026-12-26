@@ -20,8 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.PersonAdd
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,7 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.catalog.CatalogSnapshot
-import com.example.data.local.BonusWeekConfig
+import com.example.data.catalog.OfficialAnnouncementItem
+import com.example.data.catalog.OfficialCatalog
+import com.example.data.catalog.StructuredOfficialBonus
 import com.example.data.local.ChildEntity
 import com.example.data.local.RedemptionEntity
 import com.example.data.model.Channel
@@ -71,6 +76,7 @@ import com.example.ui.components.ChannelBadge
 import com.example.ui.components.ChildEditorDialog
 import com.example.ui.components.DataSourceFooterCard
 import com.example.ui.components.RecordRedemptionDialog
+import com.example.ui.components.openExternalUrlSafely
 import com.example.util.TaipeiDateUtil
 
 @Composable
@@ -84,6 +90,7 @@ fun WeeklyScreen(
     onCancelRedemption: (redemptionId: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var showAddChildDialog by remember { mutableStateOf(false) }
     var editingChild by remember { mutableStateOf<ChildEntity?>(null) }
     var deletingChild by remember { mutableStateOf<ChildEntity?>(null) }
@@ -102,10 +109,20 @@ fun WeeklyScreen(
             WeeklyHeroCard(uiState = uiState)
         }
 
-        // 2. 加碼週提示（若設定且本週在期間內）
-        uiState.activeBonusWeek?.let { bonus ->
+        // 2. 官網自動檢查之加碼週或近期活動公告提示
+        uiState.activeStructuredBonus?.let { bonus ->
             item(key = "bonus_week_banner") {
-                BonusWeekBannerCard(bonus = bonus)
+                BonusWeekBannerCard(
+                    bonus = bonus,
+                    onOpenOfficial = { openExternalUrlSafely(context, bonus.sourceUrl) },
+                )
+            }
+        } ?: uiState.recentPromotionNotice?.let { notice ->
+            item(key = "recent_promotion_notice_banner") {
+                RecentOfficialPromotionBannerCard(
+                    notice = notice,
+                    onOpenOfficial = { openExternalUrlSafely(context, OfficialCatalog.OFFICIAL_ANNOUNCEMENTS_URL) },
+                )
             }
         }
 
@@ -390,7 +407,10 @@ private fun WeeklyHeroCard(uiState: WeeklyUiState) {
 }
 
 @Composable
-private fun BonusWeekBannerCard(bonus: BonusWeekConfig) {
+private fun BonusWeekBannerCard(
+    bonus: StructuredOfficialBonus,
+    onOpenOfficial: () -> Unit,
+) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(18.dp),
@@ -399,39 +419,133 @@ private fun BonusWeekBannerCard(bonus: BonusWeekConfig) {
             .fillMaxWidth()
             .testTag("bonus_week_banner"),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "官網加碼週進行中：${bonus.title}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = "活動期間 ${bonus.startDateIso} ～ ${bonus.endDateIso}，每位孩子本週可兌換 ${bonus.bottlesPerWeek} 瓶。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            TextButton(
+                onClick = onOpenOfficial,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("bonus_week_official_link"),
+            ) {
+                Text("查看官網公告")
+                Spacer(Modifier.width(4.dp))
                 Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(22.dp),
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = stringResource(R.string.cd_open_external),
+                    modifier = Modifier.size(15.dp),
                 )
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        }
+    }
+}
+
+@Composable
+private fun RecentOfficialPromotionBannerCard(
+    notice: OfficialAnnouncementItem,
+    onOpenOfficial: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("recent_promotion_notice_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "加碼週進行中：${bonus.title.ifBlank { "每週加碼兌換" }}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                Text(
-                    text = "活動期間 ${bonus.startDateIso} ～ ${bonus.endDateIso}，每位孩子本週可記錄最多 ${bonus.bottlesPerWeek} 瓶。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Campaign,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = "官網近期活動公告（${notice.publishDateIso}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = notice.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = "資料自動取自官網公開公告，實際活動期間與兌換規則以官網公告為準。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            TextButton(
+                onClick = onOpenOfficial,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("recent_promo_open_official"),
+            ) {
+                Text("前往官網查看公告")
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = stringResource(R.string.cd_open_external),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
