@@ -35,7 +35,7 @@ related:
 - 準備新發佈版本時，同一次發佈只遞增一次 `versionCode`（+1）與對應的 `versionName`；單純修補或純文件更新不隨意遞增版本號。
 - **`README.md` 不寫版本號與 Play 商店審查狀態**，避免文件與實際發佈狀態不同步。
 - 保留 `app/build.gradle.kts` 內原有之 `signingConfigs`（`release` 與 `debugConfig`）、`buildTypes` 簽章指派，以及專案根目錄 `debug.keystore.base64`，切勿刪除或改寫。
-- `release` 簽章依賴環境變數 `KEYSTORE_PATH`、`STORE_PASSWORD`、`KEY_PASSWORD`；任何金鑰檔（`*.jks`、`.env`、`debug.keystore`、`local.properties`）一律不納入版控。
+- `release` 簽章依賴環境變數 `KEYSTORE_PATH`、`STORE_PASSWORD`、`KEY_PASSWORD`；任何金鑰檔（`*.jks`、`.env`、`debug.keystore`、`local.properties`）一律不不進版控，CI 由 Secret 注入。
 
 ## 3. `app/google-services.json` 與 AI Studio 同步 GitHub 注意事項
 

@@ -79,7 +79,7 @@
 
 ## 7. 版控、設定檔與文件慣例
 
-- **`app/google-services.json` 納入版控**：
+- **`app/google-services.json` 不進版控，CI 由 Secret 注入**：
   - 該檔必須存在於 repo 中，不可加入 `.gitignore`。
   - **AI Studio 同步注意事項**：使用 Google AI Studio 的 Sync to GitHub 功能推送時，平台內建過濾機制可能將 `app/google-services.json` 標記為 `Deleted` 而自遠端刪除。每次同步 GitHub 後務必檢查該檔是否仍存在且內容完整；若遭刪除須立即自先前提交／檢查點還原原始檔案（不可使用範例檔或空檔替代）。
 - **商店素材不進 repo**：
