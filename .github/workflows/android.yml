@@ -22,8 +22,7 @@ jobs:
       - name: Inject google-services.json from secret
         run: |
           echo "${{ secrets.GOOGLE_SERVICES_JSON_B64 }}" | base64 -d > app/google-services.json
-          echo "899abb8a66d970a7edb1b59a11a4afb0dda55a76a87a5c9c54c4d5e2ed59627c  app/google-services.json" | sha256sum -c -
-          APP_ID=$(grep -o 'applicationId = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2); sed -i "s/\"package_name\":\"com.example\"/\"package_name\":\"$APP_ID\"/" app/google-services.json  # CI compile check: align placeholder package_name (secret unchanged)
+          echo "b79b3c18bc8d7df1f2653ed1665f3846e27ea02c724104841b16a129bc03f724  app/google-services.json" | sha256sum -c -
       - name: Build debug APK
         run: |
           cp -n .env.example .env 2>/dev/null; chmod +x gradlew
