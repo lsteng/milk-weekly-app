@@ -91,3 +91,7 @@
   - `README.md` **不記載版本號**（`versionCode`／`versionName`）與 **Play 商店審查狀態**，避免文件與實際發佈狀態脫節；版本資訊以 `app/build.gradle.kts` 與 Git Tag／Release 為準。
 - **測試要求**：
   - 邏輯與回歸測試寫於 `app/src/test/`（JUnit 4 + Robolectric），不撰寫依賴實體模擬器或 `adb` 的 `androidTest`。
+
+## google-services.json（本機與 CI）
+
+`app/google-services.json` 不進版控（已列入 `.gitignore`）。Clone 後本機建置需自備該檔，放在 `app/google-services.json`；GitHub Actions CI 則由 repository secret `GOOGLE_SERVICES_JSON_B64`（該檔內容的 Base64）在建置前解碼注入。請勿提交該檔。

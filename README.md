@@ -1,4 +1,4 @@
-# 鮮奶週報（milk-weekly-app）
+# 鮮奶週報（milk-weekly-app） [![Android CI](https://github.com/lsteng/milk-weekly-app/actions/workflows/android.yml/badge.svg)](https://github.com/lsteng/milk-weekly-app/actions/workflows/android.yml)
 
 一款專為臺北市「鮮奶週報－生生喝鮮奶」計畫打造的 Android 民間開源輔助工具，使用 Kotlin、Jetpack Compose 與 Material 3 開發。全程免登入、不含廣告，所有孩子與兌換紀錄皆儲存於本機裝置（另整合 Firebase Analytics 與 Crashlytics 作為基本使用統計與當機診斷，詳見 [PRIVACY.md](PRIVACY.md)）。
 
@@ -112,3 +112,7 @@
 
 本專案以 MIT License 釋出，詳見 [LICENSE](LICENSE)。隱私權說明請見 [PRIVACY.md](PRIVACY.md)。
 GitHub：<https://github.com/lsteng/milk-weekly-app>
+
+## google-services.json（本機與 CI）
+
+`app/google-services.json` 不進版控（已列入 `.gitignore`）。Clone 後本機建置需自備該檔，放在 `app/google-services.json`；GitHub Actions CI 則由 repository secret `GOOGLE_SERVICES_JSON_B64`（該檔內容的 Base64）在建置前解碼注入。請勿提交該檔。
