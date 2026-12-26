@@ -97,6 +97,17 @@
 - 本 App 整合 **Firebase Analytics**（僅啟用 SDK 預設統計，未埋設自訂事件）與 **Firebase Crashlytics**（閃退與異常診斷），協助掌握 App 穩定度與排除問題。
 - 啟動時會以裝置 `Settings.Secure.ANDROID_ID` 呼叫 `setUserId` 設定診斷用識別碼；孩子名單、兌換紀錄等本機資料均不會上傳。詳細說明請見 [PRIVACY.md](PRIVACY.md)。
 
+## 文件索引
+
+- [CODING_STYLE.md](CODING_STYLE.md)：程式風格、架構分層、Firebase 規範與版控／文件慣例
+- [PRIVACY.md](PRIVACY.md)：完整隱私權政策
+- [docs/README.md](docs/README.md)：專案知識包索引（OKF，Markdown + YAML frontmatter）
+  - [專案總覽與功能說明](docs/overview.md)
+  - [系統架構與模組設計](docs/architecture.md)
+  - [資料來源、同步策略與降級規則](docs/data-sources.md)
+  - [建置、同步與發佈檢核指南](docs/release.md)
+  - [隱私權與資料處理架構摘要](docs/privacy.md)
+
 ## 開源授權
 
 本專案以 MIT License 釋出，詳見 [LICENSE](LICENSE)。隱私權說明請見 [PRIVACY.md](PRIVACY.md)。
